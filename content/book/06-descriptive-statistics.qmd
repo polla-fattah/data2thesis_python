@@ -100,7 +100,7 @@ centre_summary = first_sem[["sleep_hours", "caffeine_mg"]].agg(["mean", "median"
 centre_summary
 ```
 
-For sleep, the mean and median are almost identical (around 6.4 hours). For caffeine, the mean (152.8 mg) is well above the median (128.5 mg), just as in the five-student example: a minority of heavy caffeine users pulls the mean up. @fig-caffeine-centre shows why.
+For sleep, the mean and median are almost identical (`{python} f"{first_sem['sleep_hours'].mean():.1f}"` and `{python} f"{first_sem['sleep_hours'].median():.1f}"` hours). For caffeine, the mean (`{python} f"{first_sem['caffeine_mg'].mean():.1f}"` mg) is well above the median (`{python} f"{first_sem['caffeine_mg'].median():.1f}"` mg), just as in the five-student example: a minority of heavy caffeine users pulls the mean up. @fig-caffeine-centre shows why.
 
 ```{python}
 #| label: fig-caffeine-centre
@@ -240,8 +240,6 @@ print(f"Q3 (75th percentile): {q3:.1f} mg")
 print(f"IQR (Q3 - Q1):        {iqr_caff:.1f} mg")
 ```
 
-Alternatively, `scipy.stats.iqr(first_sem["caffeine_mg"].dropna())` computes the exact same difference directly.
-
 We can summarise the spread for several numeric variables at once using `.agg()`:
 
 ```{python}
@@ -289,7 +287,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-The **skewness** statistic puts a precise number on asymmetry: 0 for perfect symmetry, positive for a right-side tail, negative for a left-side tail. As a rough heuristic, values between −1 and +1 represent mild to moderate skew. In Python, both Pandas `.skew()` and `scipy.stats.skew()` calculate this statistic:
+The **skewness** statistic puts a precise number on asymmetry: 0 for perfect symmetry, positive for a right-side tail, negative for a left-side tail. As a rough heuristic, values between −0.5 and +0.5 are close to symmetrical, values between 0.5 and 1 are moderately skewed, and values beyond 1 are strongly skewed. In Python, both Pandas `.skew()` and `scipy.stats.skew()` calculate this statistic:
 
 ```{python}
 print("Sleep skewness:   ", first_sem["sleep_hours"].skew().round(2))
@@ -297,7 +295,14 @@ print("Caffeine skewness:", first_sem["caffeine_mg"].skew().round(2))
 print("Age skewness:     ", students["age"].skew().round(2))
 ```
 
-Sleep is virtually symmetrical (-0.05), while caffeine (1.27) and age (1.18) are clearly skewed to the right: most graduate students are in their twenties, with a minority of older returning professionals stretching the right tail.
+```{python}
+#| include: false
+skew_sleep = first_sem["sleep_hours"].skew()
+skew_caff = first_sem["caffeine_mg"].skew()
+skew_age = students["age"].skew()
+```
+
+Sleep is virtually symmetrical (`{python} f"{skew_sleep:.2f}"`), while caffeine (`{python} f"{skew_caff:.2f}"`) and age (`{python} f"{skew_age:.2f}"`) are strongly skewed to the right: most graduate students are in their twenties, with a minority of older returning professionals stretching the right tail.
 
 ### The normal distribution
 
@@ -317,7 +322,7 @@ rule_check = pd.Series({
 (rule_check * 100).round(1)
 ```
 
-The proportions (67.8%, 95.7%, 99.8%) match the theoretical 68-95-99.7 rule with remarkable fidelity. The values `z` are **z-scores**: how many standard deviations each value lies from the mean:
+The proportions (`{python} f"{rule_check['within_1_sd']*100:.1f}"`%, `{python} f"{rule_check['within_2_sd']*100:.1f}"`%, `{python} f"{rule_check['within_3_sd']*100:.1f}"`%) are close to the theoretical 68-95-99.7 rule, so sleep is approximately normal. Real data never matches the rule exactly, and "normal" here means "close enough for the tests that assume it". The values `z` are **z-scores**: how many standard deviations each value lies from the mean:
 
 $$
 z_i = \frac{x_i - \bar{x}}{s}
@@ -385,7 +390,7 @@ extreme_students = first_sem.query("sleep_hours <= 4.5 and caffeine_mg >= 600")[
 extreme_students
 ```
 
-These students sleep very little, take large amounts of caffeine, and study long hours. Nothing about these values is physically impossible, and they describe a real and worrying group of students: exactly the kind of case the thesis is investigating.
+These `{python} len(extreme_students)` students sleep very little, take large amounts of caffeine, and study long hours. Nothing about these values is physically impossible, and they describe a real and worrying group of students: exactly the kind of case the thesis is investigating.
 
 ::: {.callout-important}
 ## Never delete a value just because it is unusual
@@ -415,7 +420,7 @@ What matters most is not *how much* is missing, but *why*. Statisticians disting
 
 ### Longitudinal attrition
 
-The most consequential gap in the study's data is not a skipped survey question: it is **attrition**—the students who left the study after the first year. Chapter 3 discovered that 52 students dropped out before semester 3. We can diagnose whether those who dropped out differed systematically from those who remained:
+The most consequential gap in the study's data is not a skipped survey question: it is **attrition**—the students who left the study after the first year. Chapter 3 found that some students dropped out before semester 3. We can diagnose whether those who dropped out differed systematically from those who remained:
 
 ```{python}
 sem3_students = set(semesters.query("semester == 3")["student_id"])
@@ -436,9 +441,18 @@ attrition_table = (
 attrition_table
 ```
 
-They differed dramatically. The students who subsequently left the study already reported substantially lower wellbeing in their first semester (45.3 vs 53.6), lower GPAs, and over 63% had already reported considering dropping out (compared to only 14% among those who persisted).
+```{python}
+#| include: false
+n_left = int(attrition_table.loc[True, "students"])
+wb_left = attrition_table.loc[True, "wellbeing"]
+wb_stay = attrition_table.loc[False, "wellbeing"]
+drop_left = attrition_table.loc[True, "considering_dropout"]
+drop_stay = attrition_table.loc[False, "considering_dropout"]
+```
 
-The students remaining in semesters 3 and 4 are therefore, on average, the ones who were coping better. A simple naive average across later semesters would paint an overly rosy picture of graduate student wellbeing—a classic **survivorship bias**.
+`{python} n_left` students left the study. They differed from those who stayed: in their first semester they reported lower wellbeing (`{python} f"{wb_left:.1f}"` vs `{python} f"{wb_stay:.1f}"`) and lower GPAs, and `{python} f"{drop_left:.0f}"`% had already reported considering dropping out (compared with `{python} f"{drop_stay:.0f}"`% of those who persisted). The wellbeing gap is modest, but the gap in dropout thoughts is large.
+
+The students remaining in semesters 3 and 4 are therefore, on average, the ones who were coping better. A simple naive average across later semesters would paint an overly rosy picture of graduate student wellbeing—a classic **survivorship bias**. Because leaving is linked to how the student feels, this attrition is likely MNAR.
 
 At a minimum, every thesis should report attrition rates and compare completers with non-completers on baseline characteristics. In Chapter 10, we will see how linear mixed-effects models handle unbalanced longitudinal datasets by incorporating all available data points without discarding incomplete participants.
 
@@ -480,8 +494,8 @@ corr_matrix
 ```
 
 The correlation matrix reveals clear patterns:
-- Stress and burnout are strongly positively correlated ($r \approx 0.62$).
-- Supervisor support correlates negatively with stress ($r \approx -0.34$) and positively with GPA ($r \approx 0.28$).
+- Stress and burnout are strongly positively correlated ($r =$ `{python} f"{corr_matrix.loc['stress','burnout']:.2f}"`).
+- Supervisor support correlates negatively with stress ($r =$ `{python} f"{corr_matrix.loc['support','stress']:.2f}"`) and positively with GPA ($r =$ `{python} f"{corr_matrix.loc['support','gpa']:.2f}"`).
 - Stress and burnout are both strongly negatively associated with overall wellbeing.
 
 A **scatter plot matrix** visualises these pairs simultaneously, with univariate distributions along the diagonal and bivariate scatter plots in the off-diagonal cells:
@@ -506,10 +520,11 @@ plt.show()
 A correlation indicates that two variables co-vary. It does not prove that one causes the other. Chapter 5 introduced the relationship between caffeine, sleep, and GPA:
 
 ```{python}
-first_sem[["caffeine_mg", "sleep_hours", "gpa"]].corr().round(2)
+caff_corr = first_sem[["caffeine_mg", "sleep_hours", "gpa"]].corr().round(2)
+caff_corr
 ```
 
-Students who consume more caffeine have lower GPAs ($r = -0.21$), but this does not prove that caffeine harms academic performance. Caffeine also correlates strongly with *reduced sleep* ($r = -0.42$), and sleep correlates with *higher* grades ($r = 0.31$). Caffeine may appear detrimental primarily because exhausted students drink more coffee.
+Students who consume more caffeine have lower GPAs ($r =$ `{python} caff_corr.loc['caffeine_mg','gpa']`), but this does not prove that caffeine harms academic performance. Caffeine also correlates strongly with *reduced sleep* ($r =$ `{python} caff_corr.loc['caffeine_mg','sleep_hours']`), and sleep correlates with *higher* grades ($r =$ `{python} caff_corr.loc['sleep_hours','gpa']`). Caffeine may appear detrimental primarily because exhausted students drink more coffee.
 
 A third variable that distorts or induces an apparent association between an exposure and an outcome is a **confounder**. In Chapter 8, we will see how multiple regression statistically controls for confounders. For descriptive reporting, always describe correlations as associations, never as causes.
 
