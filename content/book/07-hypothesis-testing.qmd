@@ -463,7 +463,7 @@ print(f"95% CI diff:[{ci_diff.low:.2f}, {ci_diff.high:.2f}]")
 
 ```{python}
 #| label: fig-workshop
-#| fig-cap: !expr f"Wellbeing at the end of semester 2 by workshop invitation. The invited group shows an upward shift of {observed_gap:.2f} points."
+#| fig-cap: "Wellbeing at the end of semester 2 by workshop invitation."
 #| fig-alt: "Box plot of semester 2 wellbeing comparing invited and control students."
 #| fig-width: 6
 #| fig-height: 4
