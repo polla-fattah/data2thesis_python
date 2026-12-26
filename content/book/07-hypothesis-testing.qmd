@@ -199,6 +199,7 @@ The true population median across all 600 students (`{python} f"{np.median(caffe
 A confidence interval describes which values are plausible. A **hypothesis test** addresses a sharper question: whether the observed data is consistent with a specific theoretical claim.
 
 The claim being evaluated is the **null hypothesis** ($H_0$): the statement of "no effect", "no difference", or "no association". The researcher's substantive claim is the **alternative hypothesis** ($H_1$). For the wellbeing workshop:
+
 - $H_0$: The workshop has zero effect on semester 2 student wellbeing ($\mu_{\text{invited}} - \mu_{\text{control}} = 0$).
 - $H_1$: The workshop changes student wellbeing ($\mu_{\text{invited}} - \mu_{\text{control}} \ne 0$).
 
@@ -263,7 +264,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-Under chance alone, differences rarely exceed $\pm 3.0$ points. The observed gap of $+`{python} f"{observed_gap:.2f}"`$ points lies entirely outside the null distribution. The proportion of permutations producing a difference at least as extreme as observed gives the empirical **$p$-value** (using the add-one correction of Phipson & Smyth, 2010, so a finite simulation never reports an impossible $p = 0$):
+Under chance alone, differences rarely exceed $\pm 3.0$ points. The observed gap of +`{python} f"{observed_gap:.2f}"` points lies entirely outside the null distribution. The proportion of permutations producing a difference at least as extreme as observed gives the empirical **$p$-value** (using the add-one correction of @phipson2010, so a finite simulation never reports an impossible $p = 0$):
 
 ```{python}
 # Add-one correction prevents reporting an impossible p = 0.0 from finite resamples
@@ -296,7 +297,7 @@ print(f"Observed GPA Gap:     {observed_gpa_gap:.3f}")
 print(f"Permutation p-value:  {perm_p_gpa:.3f}")
 ```
 
-The difference between female and male GPAs is only `{python} f"{abs(observed_gpa_gap):.3f}"` grade points, and over half the permutations yield a gap at least that large ($p = `{python} f"{perm_p_gpa:.3f}"`$). This difference is indistinguishable from random noise: we fail to reject $H_0$.
+The difference between female and male GPAs is only `{python} f"{abs(observed_gpa_gap):.3f}"` grade points, and over half the permutations yield a gap at least that large (*p* = `{python} f"{perm_p_gpa:.3f}"`). This difference is indistinguishable from random noise: we fail to reject $H_0$.
 
 This **permutation test** contains the entire logic of statistical inference. Formal statistical tests differ only in using mathematical distributions ($t$, $F$, $\chi^2$) to derive the null distribution analytically.
 
@@ -347,6 +348,7 @@ Approximately 5% of tests sound a false alarm. A single isolated significant res
 ### Statistical power
 
 **Power** ($1 - \beta$) is the probability of correctly rejecting a false null hypothesis—that is, detecting a real effect when it genuinely exists. Power depends on three factors:
+
 1. **Sample size ($N$)**: Larger samples provide higher power.
 2. **True effect size ($\delta$)**: Larger effects are easier to detect.
 3. **Significance threshold ($\alpha$)**: A stricter threshold (e.g. 0.01) reduces power.
@@ -440,7 +442,7 @@ print(f"p-value:     {sleep_test.pvalue:.2e}")
 print(f"95% CI:      [{ci.low:.2f}, {ci.high:.2f}] hours")
 ```
 
-Graduate students sleep an average of `{python} f"{sleep_mean:.2f}"` hours per night, which is significantly below the 7-hour threshold ($t(`{python} f"{sleep_test.df}"`) = `{python} f"{sleep_test.statistic:.2f}"`$, $p < .001$). The 95% confidence interval (`{python} f"[{ci.low:.2f}, {ci.high:.2f}]"` hours) shows that students sleep roughly `{python} f"{(7 - ci.high)*60:.0f}"` to `{python} f"{(7 - ci.low)*60:.0f}"` minutes less than recommended each night.
+Graduate students sleep an average of `{python} f"{sleep_mean:.2f}"` hours per night, which is significantly below the 7-hour threshold (*t*(`{python} f"{sleep_test.df}"`) = `{python} f"{sleep_test.statistic:.2f}"`, $p < .001$). The 95% confidence interval (`{python} f"[{ci.low:.2f}, {ci.high:.2f}]"` hours) shows that students sleep roughly `{python} f"{(7 - ci.high)*60:.0f}"` to `{python} f"{(7 - ci.low)*60:.0f}"` minutes less than recommended each night.
 
 ## The two-sample t-test (Welch's t-test)
 
@@ -490,7 +492,7 @@ cohens_d = (inv_wb.mean() - ctrl_wb.mean()) / s_pooled
 print(f"Cohen's d: {cohens_d:.2f}")
 ```
 
-Cohen (1988) defines effect sizes of $0.20$ as small, $0.50$ as medium, and $0.80$ as large. At $d = `{python} f"{cohens_d:.2f}"`$, the workshop produced a solid small-to-medium effect.
+Cohen (1988) defines effect sizes of $0.20$ as small, $0.50$ as medium, and $0.80$ as large. At *d* = `{python} f"{cohens_d:.2f}"`, the workshop produced a solid small-to-medium effect.
 
 ## The paired t-test
 
@@ -515,7 +517,7 @@ print(f"p-value:     {paired_test.pvalue:.2e}")
 print(f"95% CI:      [{paired_ci.low:.2f}, {paired_ci.high:.2f}]")
 ```
 
-Invited students gained `{python} f"{np.mean(invited_students[2] - invited_students[1]):.2f}"` points on average between semesters 1 and 2 ($t(`{python} f"{paired_test.df}"`) = `{python} f"{paired_test.statistic:.2f}"`$, $p < .001$).
+Invited students gained `{python} f"{np.mean(invited_students[2] - invited_students[1]):.2f}"` points on average between semesters 1 and 2 (*t*(`{python} f"{paired_test.df}"`) = `{python} f"{paired_test.statistic:.2f}"`, $p < .001$).
 
 ::: {.callout-warning}
 ## Pre–Post Change Alone Does Not Prove Causality
@@ -526,6 +528,7 @@ Comparing semester 1 to semester 2 for invited students only cannot separate the
 ## Assumptions of the t-test
 
 The validity of a $t$-test rests on three assumptions:
+
 1. **Independence**: Observations are independent across participants (repeated measures or clustered data violate this and require paired or mixed-effects models).
 2. **Normality**: Data within each group is approximately normal. By the CLT, this assumption is robust in sample sizes $N \ge 30$ unless skewness or outliers are extreme.
 3. **Homogeneity of Variance**: Equal spread across groups (bypassed entirely by using Welch's test, `equal_var=False`).
@@ -539,7 +542,7 @@ sw_stat, sw_p = stats.shapiro(first_sem["sleep_hours"].dropna())
 print(f"Shapiro-Wilk W: {sw_stat:.4f}, p-value: {sw_p:.4e}")
 ```
 
-Shapiro-Wilk rejects normality ($W = `{python} f"{sw_stat:.4f}"`$, $p = `{python} f"{sw_p:.4f}"`$), yet Chapter 6 proved that sleep hours follow the 68-95-99.7 rule and lie directly on the Q-Q line. In large samples ($N = 600$), formal goodness-of-fit tests flag minuscule, practically harmless departures. Visual inspection via Q-Q plots is far superior to formal $p$-values for judging normality.
+Shapiro-Wilk rejects normality (*W* = `{python} f"{sw_stat:.4f}"`, *p* = `{python} f"{sw_p:.4f}"`), yet Chapter 6 proved that sleep hours follow the 68-95-99.7 rule and lie directly on the Q-Q line. In large samples ($N = 600$), formal goodness-of-fit tests flag minuscule, practically harmless departures. Visual inspection via Q-Q plots is far superior to formal $p$-values for judging normality.
 
 ## Non-parametric tests
 
@@ -558,7 +561,7 @@ print(f"Female Median: {caff_f.median():.1f} mg, Male Median: {caff_m.median():.
 print(f"Mann-Whitney U: {u_stat:.1f}, p-value: {u_p:.3f}")
 ```
 
-The difference between female and male medians is not statistically significant ($U = `{python} f"{u_stat:.1f}"`$, $p = `{python} f"{u_p:.3f}"`$).
+The difference between female and male medians is not statistically significant (*U* = `{python} f"{u_stat:.1f}"`, *p* = `{python} f"{u_p:.3f}"`).
 
 ### Wilcoxon signed-rank test
 
@@ -594,7 +597,7 @@ print("\nExpected Frequencies (all must be >= 5):")
 print(np.round(chi2_res.expected_freq, 1))
 ```
 
-Note that for $2 \times 2$ tables, `stats.chi2_contingency` applies **Yates' continuity correction** by default (`correction=True`), making the test slightly more conservative. Employment is significantly associated with dropout considerations ($\chi^2(`{python} f"{chi2_res.dof}"`) = `{python} f"{chi2_res.statistic:.2f}"`$, $p = `{python} f"{chi2_res.pvalue:.4f}"`$). All expected cell counts exceed 5, confirming test validity.
+Note that for $2 \times 2$ tables, `stats.chi2_contingency` applies **Yates' continuity correction** by default (`correction=True`), making the test slightly more conservative. Employment is significantly associated with dropout considerations ($\chi^2$(`{python} f"{chi2_res.dof}"`) = `{python} f"{chi2_res.statistic:.2f}"`, *p* = `{python} f"{chi2_res.pvalue:.4f}"`). All expected cell counts exceed 5, confirming test validity.
 
 We quantify categorical association using **Cramér's $V$**:
 
@@ -607,7 +610,7 @@ cramers_v = np.sqrt(chi2_res.statistic / (n_obs * min_dim))
 print(f"Cramer's V: {cramers_v:.3f}")
 ```
 
-$V = `{python} f"{cramers_v:.3f}"`$ indicates a small-to-moderate categorical association. Because employment status and dropout considerations are observational rather than randomly assigned, this association does **not** prove causation—confounding factors such as financial pressure or family responsibilities could influence both.
+*V* = `{python} f"{cramers_v:.3f}"` indicates a small-to-moderate categorical association. Because employment status and dropout considerations are observational rather than randomly assigned, this association does **not** prove causation—confounding factors such as financial pressure or family responsibilities could influence both.
 
 ## Choosing the right test
 
@@ -627,6 +630,7 @@ $V = `{python} f"{cramers_v:.3f}"`$ indicates a small-to-moderate categorical as
 ## Reporting results in a thesis
 
 Every empirical result in a thesis results chapter must report:
+
 1. Descriptive metrics ($M$ and $SD$, or Median and IQR).
 2. Test statistic, degrees of freedom, and exact $p$-value.
 3. Standardized effect size (Cohen's $d$, $r$, or Cramér's $V$) and, where available, its 95% confidence interval (e.g., via bootstrap).
