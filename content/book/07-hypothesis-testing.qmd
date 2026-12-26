@@ -607,7 +607,7 @@ cramers_v = np.sqrt(chi2_res.statistic / (n_obs * min_dim))
 print(f"Cramer's V: {cramers_v:.3f}")
 ```
 
-$V = `{python} f"{cramers_v:.3f}"`$ indicates a small-to-moderate categorical association.
+$V = `{python} f"{cramers_v:.3f}"`$ indicates a small-to-moderate categorical association. Because employment status and dropout considerations are observational rather than randomly assigned, this association does **not** prove causation—confounding factors such as financial pressure or family responsibilities could influence both.
 
 ## Choosing the right test
 
@@ -635,8 +635,8 @@ Every empirical result in a thesis results chapter must report:
 ## Reusable APA Reporting Templates
 
 - **One-Sample $t$-test:** *Group X differed significantly from [reference value] ($M = \text{...}, SD = \text{...}$, 95% CI $[\text{...}, \text{...}]$), $t(\text{df}) = \text{...}, p = \text{...}$.*
-- **Two-Sample Welch's $t$-test:** *Group A ($M = \text{...}, SD = \text{...}$) scored higher/lower than Group B ($M = \text{...}, SD = \text{...}$), mean difference $= \text{...}$, 95% CI $[\text{...}, \text{...}]$, $t(\text{df}) = \text{...}, p = \text{...}, d = \text{...}$.*
-- **Chi-Square Test of Independence:** *Variable A was significantly associated with Variable B, $\chi^2(\text{df}) = \text{...}, p = \text{...}$, Cramér's $V = \text{...}$ (report key group percentages alongside the test).*
+- **Two-Sample Welch's $t$-test:** *Group A ($M = \text{...}, SD = \text{...}$) scored higher/lower than Group B ($M = \text{...}, SD = \text{...}$), mean difference $= \text{...}$, 95% CI $[\text{...}, \text{...}]$, $t(\text{df}) = \text{...}, p = \text{...}, d = \text{...}$, 95% CI $[\text{...}, \text{...}]$.*
+- **Chi-Square Test of Independence:** *Variable A was significantly associated with Variable B, $\chi^2(\text{df}) = \text{...}, p = \text{...}$, Cramér's $V = \text{...}$, 95% CI $[\text{...}, \text{...}]$ (report key group percentages alongside the test).*
 :::
 
 ::: {.callout-note icon="false"}
