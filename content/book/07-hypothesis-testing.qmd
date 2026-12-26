@@ -597,7 +597,7 @@ print("\nExpected Frequencies (all must be >= 5):")
 print(np.round(chi2_res.expected_freq, 1))
 ```
 
-Note that for $2 \times 2$ tables, `stats.chi2_contingency` applies **Yates' continuity correction** by default (`correction=True`), making the test slightly more conservative. Employment is significantly associated with dropout considerations ($\chi^2$(`{python} f"{chi2_res.dof}"`) = `{python} f"{chi2_res.statistic:.2f}"`, *p* = `{python} f"{chi2_res.pvalue:.4f}"`). All expected cell counts exceed 5, confirming test validity.
+Note that for $2 \times 2$ tables (not this $3 \times 2$ table), `stats.chi2_contingency` applies **Yates' continuity correction** by default (`correction=True`), making the test slightly more conservative. Employment is significantly associated with dropout considerations ($\chi^2$(`{python} f"{chi2_res.dof}"`) = `{python} f"{chi2_res.statistic:.2f}"`, *p* = `{python} f"{chi2_res.pvalue:.4f}"`). All expected cell counts exceed 5, confirming test validity.
 
 We quantify categorical association using **Cramér's $V$**:
 
