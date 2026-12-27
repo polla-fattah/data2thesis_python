@@ -12,6 +12,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
+from scipy import stats
 
 # Set publication style default
 sns.set_theme(style="whitegrid", font_scale=1.0)
@@ -19,20 +20,17 @@ students = dt.students
 semesters = dt.semesters
 ```
 
-A spreadsheet containing 600 rows of numbers conveys virtually nothing at a glance. A well-designed statistical visualization of that same data reveals in seconds where observations cluster, which values are anomalous, how experimental groups diverge, and how constructs covary. Graphics are not cosmetic embellishments appended to an empirical report at the conclusion; they are primary instruments of scientific discovery. The first task of an investigator encountering new data is to inspect it visually, and many data-entry anomalies and invalid assumptions are detected solely through graphical exploration.
-
-A figure is also a scientific argument. Visual design choices—the selected geometry, axis scaling, aspect ratio, color palette, and data aggregation—determine what a reader notices first and what conclusions they infer. Thoughtful choices clarify subtle empirical patterns; careless choices distort differences, exaggerating trivial variations or masking substantial heterogeneity. This chapter begins with graphical perception theory: what scientific figures are for, how human vision decodes visual encodings, and what constitutes an honest, truthful display. It then introduces **Seaborn** and **Matplotlib**, Python's standard libraries for statistical visualization, applying them to explore graduate student life (RQ1).
+Graphs reveal distributions, unusual observations and relationships that summary statistics can hide. They also communicate evidence: geometry, axes, color and aggregation shape what readers notice. This chapter uses Seaborn and Matplotlib to explore RQ1 in Elaf's simulated graduate wellbeing study; the data illustrate methods, not findings about real students.
 
 ::: {.callout-tip appearance="simple"}
 ## By the end of this chapter you will be able to
 
-- Explain why visualization is indispensable alongside summary statistics, and contrast exploratory vs. explanatory graphics.
-- Apply graphical perception theory, recognizing why position and length are decoded more accurately than angles, areas, or color saturation.
-- Select the appropriate visualization based on the research question and variable measurement levels.
-- Construct statistical graphics using Seaborn and Matplotlib (histograms, KDE density curves, bar charts, box plots, scatter plots, and line charts).
-- Build small multiples (facets) and correlation heatmaps to investigate multi-variable interactions.
-- Detect and rectify misleading visual representations (such as truncated bar-chart baselines and visual clutter).
-- Export publication-ready, high-resolution figures (300+ DPI PNG, PDF, SVG) formatted to journal dimensions.
+- Explain why data must be plotted as well as summarized, and separate exploratory from explanatory graphs.
+- Rank visual encodings by how accurately people read them.
+- Choose a graph from the research question and the variable types.
+- Draw histograms, bar charts, box plots, scatter plots, line plots, facets and heatmaps with Seaborn and Matplotlib.
+- Show uncertainty, and say what a graph cannot prove.
+- Spot and fix misleading graphs, and export figures for print.
 :::
 ::: {.callout-note appearance="simple" icon="false"}
 **Teaching & Practice:** [Interactive Lecture Slides](../slides/04-data-visualization.html) · [Browser Playground Exercises](../playground/chapter04.html)
@@ -41,7 +39,7 @@ A figure is also a scientific argument. Visual design choices—the selected geo
 
 ## What a graph is for
 
-Summary statistics compress empirical distributions into a handful of numerical parameters (means, standard deviations, correlations). That compression can conceal radically different data distributions. The statistician Francis Anscombe demonstrated this vulnerability with four synthetic datasets constructed in 1973 [@anscombe1973], bundled in Seaborn as `anscombe`:
+Means, standard deviations and correlations compress many numbers into a few, and very different data can share the same summary. Francis Anscombe showed this in 1973 with four small invented datasets [@anscombe1973], bundled in Seaborn as `anscombe`:
 
 ```{python}
 anscombe = sns.load_dataset("anscombe")
@@ -60,9 +58,7 @@ summary = (
 summary
 ```
 
-Across all four datasets, the summary statistics are practically identical: $\bar{x} = 9.0$, $s_x = 3.32$, $\bar{y} = 7.50$, and $s_y = 2.03$. Bivariate regression yields identical linear fits ($y = 3.0 + 0.5x$) with identical correlation coefficients ($r = 0.82$). Judged solely by numerical summaries, the four datasets appear indistinguishable.
-
-Yet @fig-anscombe demonstrates that their underlying relationships are entirely dissimilar.
+Across all four datasets, the summaries are almost identical: $\bar{x} = 9.0$, $s_x = 3.32$, $\bar{y} = 7.50$, and $s_y = 2.03$. So are the fitted lines ($y = 3.0 + 0.5x$) and correlations ($r = 0.82$). @fig-anscombe shows how different they really are.
 
 ```{python}
 #| label: fig-anscombe
@@ -79,28 +75,29 @@ plt.tight_layout()
 plt.show()
 ```
 
-Only Dataset I represents the bivariate linear association assumed by Pearson's $r$. Dataset II is a non-linear quadratic curve, Dataset III is a perfect linear relationship corrupted by one outlier, and Dataset IV is an unassociated vertical cluster whose correlation is produced entirely by a single high-leverage point. An analyst relying strictly on summary statistics would draw identical—and incorrect—conclusions across all four. Visual inspection prior to modeling is not optional; it is a prerequisite for valid inference.
+Dataset I shows a scattered linear relationship; II is curved, III is dominated by an outlier, and IV by a high-leverage observation. Pearson's $r$ measures linear association and is sensitive to such points. Look at the scatter plot before fitting a line, then check the residuals (observed minus fitted values) for curves or changing spread (@sec-ch08).
 
 ### Exploratory versus explanatory graphs
 
-Scientific graphics serve two distinct functions:
+- **Exploratory graphs** are quick checks for the researcher: skewness, outliers, possible subgroup differences. They need little polish.
+- **Explanatory graphs** present a finding to readers and examiners. They need clear labels, accessible colors, and a caption stating the sample size and what any error bar means.
 
-- **Exploratory graphs:** Created rapidly by the researcher to interrogate the data—checking skewness, detecting outliers, and screening for interaction effects. They require minimal aesthetic polish.
-- **Explanatory graphs:** Curated for external readers and thesis examiners to communicate a validated empirical finding. They require meticulous care: informative axis labels, accessible color palettes, annotations, and the elimination of extraneous chartjunk.
+A pattern first noticed in a graph is an idea to test. Testing it on the same data that suggested it makes the p-value look stronger than it is (@sec-ch07).
 
 ## Graphical perception: How vision decodes data
 
-Graphs function by translating numbers into visual encodings: position, length, angle, area, slope, and color. Human perception does not decode these attributes with equal precision. In pioneering experiments, William Cleveland and Robert McGill [@cleveland1984] evaluated how accurately observers judge quantitative differences across visual channels, establishing an empirical hierarchy:
+A graph turns numbers into positions, lengths, angles, areas and colors, and people do not read these equally well. Cleveland and McGill [@cleveland1984] ranked them from most to least accurate, combining theory with experiments on the position, length and angle judgments:
 
-1. **Position along a common aligned scale** (most accurate)
-2. **Length**
-3. **Slope and Angle**
+1. **Position on a common scale** (dot plot, bars on one baseline)
+2. **Position on identical but separate scales** (facets)
+3. **Length, direction and angle** (stacked segments, slopes, pie slices)
 4. **Area**
-5. **Color saturation and hue** (least accurate)
+5. **Volume and curvature**
+6. **Shading and color saturation** (heatmap cells)
 
-Effective scientific graphics map primary research comparisons to position or length, reserving color and area for secondary grouping.
+Put the main comparison as high on this list as possible. Color *hue* is for naming groups, not for showing amounts.
 
-The perceptual difference is readily apparent when comparing identical proportions displayed as a pie chart versus a bar chart (@fig-pie-bar).
+@fig-pie-bar shows the same percentages both ways.
 
 ```{python}
 #| label: fig-pie-bar
@@ -126,11 +123,11 @@ plt.tight_layout()
 plt.show()
 ```
 
-In the pie chart, the five slices appear virtually identical; determining the rank order requires scrutinizing legends and mentally comparing angles. In the bar chart, the monotonic decline from category A (23%) to E (17%) is evident immediately because comparisons occur along a common baseline. Consequently, scientific reporting favors bar charts and dot plots over pie charts.
+The common baseline makes the ranking (23% to 17%) easier to judge than the pie slices.
 
 ## Selecting the right visualization
 
-The choice of graph is governed by the research question and the levels of measurement of the variables under study (@tbl-which-graph).
+Start from the question and the variable types (@tbl-which-graph).
 
 | Analytical Question | Variable Types | Recommended Graph | Python Seaborn / Matplotlib Function |
 |---|---|---|---|
@@ -145,19 +142,19 @@ The choice of graph is governed by the research question and the levels of measu
 
 ## Core statistical visualizations with Seaborn
 
-To explore Elaf's wellbeing cohort, we merge Semester 1 measurements with baseline student background demographics:
+We join the Semester 1 measurements to each student's background. `validate` stops the code if a student appears twice:
 
 ```{python}
 first_sem = (
     semesters
     .query("semester == 1")
-    .merge(students, on="student_id", how="left")
+    .merge(students, on="student_id", how="left", validate="one_to_one")
 )
 ```
 
 ### Histograms and density curves
 
-The initial question concerning any continuous variable addresses its empirical distribution: central tendency, spread, skewness, and the presence of extreme outliers. A **histogram** partitions the continuous range into discrete bins, displaying the count of observations falling within each interval:
+A **histogram** splits the range into bins and counts the observations in each. The shape depends on the bin width, so try more than one:
 
 ```{python}
 #| label: fig-sleep-hist
@@ -175,11 +172,12 @@ plt.show()
 ```
 
 ```{python}
-#| include: false
-share_short = (first_sem["sleep_hours"] < 7.0).mean()
+observed_sleep = first_sem["sleep_hours"].dropna()   # a missing value is not "7 or more"
+n_missing = first_sem["sleep_hours"].isna().sum()
+share_short = (observed_sleep < 7.0).mean()
 ```
 
-@fig-sleep-hist displays a roughly symmetrical, unimodal distribution centered near 6.5 hours. Exactly `r round(100 * share_short, 1)`% of graduate students sleep less than the clinically recommended 7 hours during their first semester.
+The distribution in @fig-sleep-hist has one peak, near 6.5 hours. Of the `{python} f"{len(observed_sleep)}"` students with sleep data, `{python} f"{100 * share_short:.1f}"`% report fewer than the seven hours [recommended for adults](https://doi.org/10.5665/sleep.4716); `{python} f"{n_missing}"` values are missing. Drop missing values first: `NaN < 7` is `False`, so they would silently count as good sleepers.
 
 ### Bar charts for categorical counts
 
@@ -205,7 +203,7 @@ Because bar lengths represent quantities proportionally, the numerical baseline 
 
 ### Box plots for group comparisons
 
-A **box plot** summarizes five key distribution parameters: the median (center line), interquartile range (IQR, box edges covering the 25th to 75th percentiles), whiskers (extending to $1.5 \times \text{IQR}$), and individual points for potential outliers. It is the gold standard for comparing continuous metrics across qualitative groups:
+A **box plot** shows the median, quartiles and potential outliers. Each whisker ends at the most extreme observation within $1.5 \times$ IQR of the box. Points beyond it are not automatically errors.
 
 ```{python}
 #| label: fig-wellbeing-box
@@ -215,18 +213,18 @@ fig, ax = plt.subplots(figsize=(5, 3.5))
 
 sns.boxplot(
     data=first_sem, x="study_mode", y="wellbeing",
-    palette=["#4c72b0", "#55a868"], ax=ax, width=0.5
+    color="#4c72b0", ax=ax, width=0.5
 )
 ax.set(xlabel="Study Mode", ylabel="Wellbeing Index (0 to 100)")
 plt.tight_layout()
 plt.show()
 ```
 
-Part-time students report a slightly lower median wellbeing score than full-time students, but the distributions overlap substantially. In @sec-ch08, we use inferential ANOVA to test whether this group discrepancy is statistically significant.
+The observed medians are 58 (part-time; $n=177$) and 62 (full-time; $n=423$). Boxes show the spread of students, not the uncertainty of the medians, so overlapping boxes do not tell you whether the groups differ. For two groups, use Welch's t-test (@sec-ch07); ANOVA (@sec-ch08) is for three or more.
 
 ### Scatter plots with regression trend lines
 
-The relationship between two continuous variables—such as sleep hours and academic performance—is evaluated via a **scatter plot**. When plotting 600 participants, individual markers often overlap (**overplotting**). We mitigate this by setting transparency (`alpha=0.4`) and overlaying a linear regression trend line with `sns.regplot()`:
+A **scatter plot** shows how two continuous variables relate. With 600 students the markers overlap (**overplotting**), so we make them transparent (`alpha=0.35`) and add a fitted line with `sns.regplot()`:
 
 ```{python}
 #| label: fig-sleep-gpa
@@ -238,6 +236,7 @@ sns.regplot(
     data=first_sem, x="sleep_hours", y="gpa",
     scatter_kws={"alpha": 0.35, "color": "#4c72b0"},
     line_kws={"color": "#c44e52", "linewidth": 2},
+    ci=95, seed=507,
     ax=ax
 )
 ax.set(xlabel="Hours of sleep per night", ylabel="Grade Point Average (GPA)")
@@ -245,52 +244,78 @@ plt.tight_layout()
 plt.show()
 ```
 
-The regression line slopes upward: students sleeping more hours tend to achieve modestly higher GPAs. However, observations scatter broadly around the line ($r \approx 0.30$), indicating that sleep explains only a fraction of total academic variance.
+```{python}
+pairs = first_sem[["sleep_hours", "gpa"]].dropna()
+result = stats.pearsonr(pairs["sleep_hours"], pairs["gpa"])
+r_ci = result.confidence_interval()
+```
+
+Students who sleep more tend to have slightly higher GPAs: $r$ = `{python} f"{result.statistic:.2f}"` (95% CI `{python} f"{r_ci.low:.2f}"` to `{python} f"{r_ci.high:.2f}"`, $n$ = `{python} f"{len(pairs)}"`). The line explains about `{python} f"{100 * result.statistic**2:.0f}"`% of the variation in GPA. Two cautions:
+
+- The band shows uncertainty in the *average* GPA at each sleep value. Individual GPAs vary far more.
+- Nobody was assigned to sleep more or less, so this is not evidence that sleep *raises* GPA. Study hours or stress could affect both (@sec-ch08).
 
 ### Longitudinal trajectory line plots
 
-Elaf's research design tracked cohorts across four consecutive semesters. A **line plot** illustrates how group means evolve over time:
+A **line plot** shows how group means change over the four semesters. Give Seaborn the individual records, not pre-computed means, or it cannot draw an uncertainty band:
 
 ```{python}
 #| label: fig-wellbeing-lines
-#| fig-cap: "Longitudinal wellbeing trajectories across four semesters by workshop participation."
-#| fig-alt: "Two trajectory lines spanning Semesters 1 to 4. Baseline scores in Semester 1 are identical; from Semester 2 onward, invited workshop participants achieve approximately 5 points higher wellbeing."
-wellbeing_trajectory = (
-    semesters
-    .merge(students[["student_id", "workshop"]], on="student_id", how="left")
-    .groupby(["semester", "workshop"])["wellbeing"]
-    .mean()
-    .reset_index()
-)
+#| fig-cap: "Observed semester means by randomized workshop invitation, with pointwise 95% bootstrap confidence intervals for each group mean."
+#| fig-alt: "Two lines with markers and uncertainty bands. The invited group is higher after Semester 1, but the observed gap narrows toward Semester 4."
+wellbeing_long = semesters.merge(
+    students[["student_id", "workshop"]], on="student_id",
+    how="left", validate="many_to_one"
+).dropna(subset=["wellbeing"])
 
 fig, ax = plt.subplots(figsize=(6.5, 3.8))
-
 sns.lineplot(
-    data=wellbeing_trajectory, x="semester", y="wellbeing",
-    hue="workshop", marker="o", markersize=7, linewidth=2,
-    palette={"Invited": "#2ca02c", "Not invited": "#7f7f7f"},
-    ax=ax
+    data=wellbeing_long, x="semester", y="wellbeing",
+    hue="workshop", style="workshop", markers=True,
+    hue_order=["Invited", "Not invited"], style_order=["Invited", "Not invited"],
+    errorbar=("ci", 95), seed=507, palette="colorblind", ax=ax
 )
-ax.set(
-    title="Cohort Wellbeing Trajectory Over Two Years",
-    xlabel="Academic Semester",
-    ylabel="Mean Wellbeing (0 to 100)",
-    xticks=[1, 2, 3, 4]
-)
-ax.legend(title="Workshop Group", frameon=True)
+ax.set(xlabel="Academic Semester", ylabel="Mean Wellbeing (0 to 100)",
+       xticks=[1, 2, 3, 4])
+ax.legend(title="Workshop invitation")
 plt.tight_layout()
 plt.show()
 ```
 
-@fig-wellbeing-lines captures the core narrative of Elaf's intervention study: groups start at identical baselines in Semester 1, invited students pull ahead following the intervention in Semester 2, and the gap stabilizes over subsequent terms.
+The research question is about the *gap*, so calculate it with its own interval:
+
+```{python}
+gaps = []
+for semester, group in wellbeing_long.groupby("semester"):
+    invited = group.loc[group["workshop"] == "Invited", "wellbeing"]
+    other = group.loc[group["workshop"] == "Not invited", "wellbeing"]
+    ci = stats.ttest_ind(invited, other, equal_var=False).confidence_interval()
+    gaps.append({"semester": semester, "n_invited": len(invited), "n_not_invited": len(other),
+                 "gap": invited.mean() - other.mean(), "ci_low": ci.low, "ci_high": ci.high})
+gaps = pd.DataFrame(gaps).set_index("semester")
+gaps.round(2)
+```
+
+```{python}
+#| include: false
+# Does the gap change? Compare each student's own change from semester 2 to 4.
+wide = wellbeing_long.pivot(index=["student_id", "workshop"], columns="semester", values="wellbeing")
+change = (wide[4] - wide[2]).dropna()
+change_inv = change.xs("Invited", level="workshop")
+change_not = change.xs("Not invited", level="workshop")
+shift = change_inv.mean() - change_not.mean()
+shift_ci = stats.ttest_ind(change_inv, change_not, equal_var=False).confidence_interval()
+```
+
+The groups start almost level. The gap opens to `{python} f"{gaps.loc[2, 'gap']:.2f}"` points in Semester 2, then **fades** to `{python} f"{gaps.loc[4, 'gap']:.2f}"` by Semester 4. Based on each student's own change over that period, the gap shrinks by `{python} f"{-shift:.2f}"` points (95% CI `{python} f"{-shift_ci.high:.2f}"` to `{python} f"{-shift_ci.low:.2f}"`). @sec-ch10 models this with every record.
+
+Invitations were random, so the gap estimates the effect of being *invited*, not of *attending*: some invited students came to no sessions. Also, `{python} f"{len(wide) - len(change)}"` students left after Semester 2, and they had been much more likely to consider dropping out, so the later means describe those who stayed (@sec-ch06).
 
 ## Preparing publication-quality figures
 
-Exploratory graphics suffice during initial data exploration, but explanatory figures destined for a thesis or journal article require publication-standard polish.
-
 ### Annotations and reference lines
 
-Adding explicit reference lines and annotations directs reader attention to clinically meaningful thresholds:
+A labelled reference line lets readers compare the data with a known benchmark:
 
 ```{python}
 #| label: fig-annotated
@@ -303,8 +328,9 @@ sns.histplot(
     color="#4c72b0", edgecolor="white", ax=ax
 )
 ax.axvline(7.0, color="#c44e52", linestyle="--", linewidth=1.8)
+ax.set_ylim(top=ax.get_ylim()[1] * 1.15)   # room for the label above the bars
 ax.text(
-    7.1, ax.get_ylim()[1] * 0.9,
+    7.1, ax.get_ylim()[1] * 0.98,
     "Recommended: 7.0 hrs",
     color="#c44e52", fontweight="semibold", verticalalignment="top"
 )
@@ -319,29 +345,29 @@ plt.show()
 
 ### Color accessibility
 
-Approximately 8% of men and 0.5% of women experience congenital color vision deficiency (red-green color blindness). A scientific graphic must remain interpretable to all readers and reproduce legibly when printed in black and white:
+About 8% of men and 0.5% of women of European descent have red-green color vision deficiency; rates are [lower in several other populations](https://doi.org/10.1364/JOSAA.29.000313). Many figures are also printed in black and white:
 
-- Avoid rainbow (`jet`) palettes, which introduce artificial visual boundaries.
-- Utilize perceptually uniform, colorblind-safe palettes such as `viridis`, `plasma`, `cividis`, or `colorblind`.
-- Combine color with redundant visual encodings (distinct marker shapes, line styles, or direct text labels).
+- Avoid rainbow (`jet`) palettes, which create false boundaries.
+- For ordered amounts, use a perceptually uniform palette: `viridis`, `plasma` or `cividis`. For unordered groups, use Seaborn's `colorblind`.
+- Back up color with marker shapes, line styles or direct labels.
 
 ## Honest graphs and visual ethics
 
-A visualization can be mathematically accurate while remaining visually misleading. Distortion frequently stems from unexamined software defaults:
+A graph can use correct numbers and still mislead. Four common causes:
 
-1. **Truncated vertical baselines on bar charts:** Because a bar encodes magnitude through length, truncating the baseline exaggerates differences.
-2. **Extreme aspect ratios:** Altering aspect ratios artificially steepens or flattens longitudinal trends.
-3. **Chartjunk and 3D effects:** Pseudo-3D perspectives distort angular perception and distance.
-4. **Hiding underlying distribution variance:** Reporting only summary bar heights masks critical within-group heterogeneity.
+1. **Cut-off bars:** a bar shows size by its length, so its axis must start at zero. Lines and points show position, so their axis may zoom in.
+2. **Extreme aspect ratios** make a trend look steeper or flatter.
+3. **Chartjunk and 3D effects** distort angles and distances.
+4. **Hidden spread:** bars of means say nothing about how much individuals vary.
 
 ### Redesigning a misleading figure
 
-Suppose an investigator evaluates whether mean wellbeing differs across faculties. A careless chart with an artificially truncated axis appears in @fig-before:
+Does mean wellbeing differ across faculties? @fig-before is a careless answer:
 
 ```{python}
 #| label: fig-before
-#| fig-cap: "A misleading graphic: the vertical axis is truncated at 58, exaggerating modest differences and concealing student-level variance."
-#| fig-alt: "Bar chart of average wellbeing across five faculties with the vertical axis starting at 58. Education appears several times higher than Social Sciences."
+#| fig-cap: "A misleading graphic: the vertical axis is truncated at 58, exaggerating modest differences and hiding how much students vary."
+#| fig-alt: "Bar chart of average wellbeing across five faculties with the vertical axis starting at 58. Education's bar is more than four times as tall as Social Sciences'."
 faculty_means = (
     first_sem
     .groupby("faculty")["wellbeing"]
@@ -350,7 +376,7 @@ faculty_means = (
 )
 
 fig, ax = plt.subplots(figsize=(6.5, 3.5))
-sns.barplot(data=faculty_means, x="faculty", y="wellbeing", palette="Blues_d", ax=ax)
+sns.barplot(data=faculty_means, x="faculty", y="wellbeing", color="#4c72b0", ax=ax)
 ax.set_ylim(58, 62.5)  # Truncated baseline!
 ax.set(title="Misleading: Truncated Baseline (58 to 62.5)", xlabel="Faculty", ylabel="Mean Wellbeing")
 plt.xticks(rotation=20, ha="right")
@@ -358,14 +384,14 @@ plt.tight_layout()
 plt.show()
 ```
 
-In @fig-before, the Education faculty bar appears triple the height of Social Sciences. Yet the actual group means differ by barely 2.5 points on a 100-point scale. Furthermore, the bar chart completely conceals individual variation.
+Starting the axis at 58 inflates the visible Education-to-Social Sciences height ratio to about 4.5, although the means are 61.90 and 58.87 (a 3.03-point gap). The bars also hide individual variation.
 
-In @fig-after, the display is redesigned into an honest, informative jittered strip plot with overlaid group means:
+@fig-after shows every student, with the group means on top:
 
 ```{python}
 #| label: fig-after
-#| fig-cap: "The redesigned truthful display: individual observations shown as faint points, with faculty means marked in red. Within-faculty spread vastly exceeds between-faculty differences."
-#| fig-alt: "Horizontal strip plot of individual wellbeing scores for five faculties, spanning 25 to 95, with red diamond markers denoting faculty means (all clustered near 60)."
+#| fig-cap: "The redesigned display: individual observations shown as faint points, with faculty means marked in red. Within-faculty spread vastly exceeds between-faculty differences."
+#| fig-alt: "Horizontal strip plot of wellbeing scores across five faculties, with red diamonds indicating means clustered near 60."
 order = faculty_means.sort_values("wellbeing")["faculty"]
 
 fig, ax = plt.subplots(figsize=(7, 3.8))
@@ -379,12 +405,12 @@ sns.stripplot(
 # Overlay group means as prominent diamonds
 sns.pointplot(
     data=first_sem, y="faculty", x="wellbeing",
-    order=order, color="#c44e52", markers="D", scale=0.8,
-    errorbar=None, join=False, ax=ax
+    order=order, color="#c44e52", markers="D", linestyle="none",
+    errorbar=None, ax=ax
 )
 
 ax.set(
-    title="Truthful: Student Wellbeing Distribution by Faculty",
+    title="Clearer: Student Wellbeing by Faculty",
     xlabel="Wellbeing Index (0 to 100)",
     ylabel=None,
     xlim=(0, 100)  # Full theoretical scale!
@@ -393,23 +419,23 @@ plt.tight_layout()
 plt.show()
 ```
 
-@fig-after communicates the true scientific story: individual student scores vary widely between 25 and 95 across all departments, and average differences between faculties are trivial by comparison.
+Scores run from 24 to 93 within faculties, while the means differ by about three points. That is small beside the spread between students, but whether three points *matter* depends on a benchmark for wellbeing, not on the graph.
 
 ## Advanced scientific visualizations
 
 ### Small multiples (Faceting)
 
-Small multiples partition a complex visualization into separate subpanels sharing identical axes, enabling direct visual comparisons:
+Small multiples draw the same graph for each subgroup, with identical axes:
 
 ```{python}
 #| label: fig-facets
 #| fig-cap: "Association between sleep hours and GPA, faceted by degree programme."
-#| fig-alt: "Two scatter plots side by side for Master's and PhD students, each displaying an identical positive slope between sleep and GPA."
+#| fig-alt: "Two scatter plots with positive fitted slopes and uncertainty bands, one for each degree programme."
 g = sns.lmplot(
     data=first_sem, x="sleep_hours", y="gpa", col="programme",
     scatter_kws={"alpha": 0.35, "color": "#4c72b0"},
     line_kws={"color": "#c44e52"},
-    height=3.5, aspect=1.1
+    height=3.5, aspect=1.1, ci=95, seed=507
 )
 g.set_axis_labels("Hours of Sleep per Night", "GPA")
 g.set_titles(col_template="{col_name} Candidates")
@@ -417,11 +443,20 @@ plt.tight_layout()
 plt.show()
 ```
 
-The regression slope between sleep and academic performance is virtually identical across both Master's and PhD cohorts.
+```{python}
+#| include: false
+slopes = {}
+for programme, group in first_sem.dropna(subset=["sleep_hours", "gpa"]).groupby("programme"):
+    fit = stats.linregress(group["sleep_hours"], group["gpa"])
+    half = stats.t.ppf(0.975, len(group) - 2) * fit.stderr
+    slopes[programme] = f"{fit.slope:.2f} (95% CI {fit.slope - half:.2f} to {fit.slope + half:.2f}, n = {len(group)})"
+```
+
+The lines look alike, but looking alike is not a test. In GPA points per hour of sleep, the slopes are `{python} slopes["Master's"]` for Master's students and `{python} slopes["PhD"]` for PhD students. To compare them, test a sleep-by-programme interaction (@sec-ch08). Even a large p-value there means "no clear difference found", not "equal slopes".
 
 ### Kernel density estimation (KDE) plots
 
-A **density plot** provides a smoothed continuous estimate of the probability density function, facilitating clean comparisons of overlapping distributions:
+A **density plot** is a smoothed histogram, useful for comparing overlapping groups:
 
 ```{python}
 #| label: fig-density
@@ -437,8 +472,8 @@ fig, ax = plt.subplots(figsize=(6.5, 3.5))
 
 sns.kdeplot(
     data=sem2_data, x="wellbeing", hue="workshop",
-    fill=True, common_norm=False, alpha=0.35,
-    palette={"Invited": "#2ca02c", "Not invited": "#7f7f7f"},
+    fill=True, common_norm=False, alpha=0.35, clip=(0, 100),
+    hue_order=["Invited", "Not invited"], palette="colorblind",
     linewidth=2, ax=ax
 )
 ax.set(
@@ -450,11 +485,11 @@ plt.tight_layout()
 plt.show()
 ```
 
-Notice that the entire distribution for invited students is shifted rightward, demonstrating a cohort-wide positive effect rather than an isolated outlier reaction.
+The invited group's curve sits further right, but the two overlap a great deal. It compares groups, so it cannot show that every student benefited. Its shape also depends on the smoothing bandwidth.
 
 ### Correlation heatmaps
 
-When examining relationships among numerous continuous constructs, a **correlation heatmap** visualizes the bivariate correlation matrix via a diverging color gradient:
+A **correlation heatmap** shows the correlations among several variables at once:
 
 ```{python}
 #| label: fig-heatmap
@@ -475,32 +510,35 @@ plt.tight_layout()
 plt.show()
 ```
 
-The diverging `vlag` palette centers white at zero correlation, mapping negative associations to blue and positive associations to red. Values printed within each cell ensure readers are not forced to decode coefficients solely through color saturation.
+`vlag` is white at zero, blue for negative and red for positive; the printed values do the precise work. Each cell is one Pearson $r$ and can hide a curve or an outlier, so check the scatter plot too. Pandas drops missing values pair by pair, so the cells rest on slightly different samples.
 
 ## Exporting publication-ready figures
 
-Scientific figures must be exported at explicit target physical dimensions and print resolutions:
+Save figures from code, at the size they will be printed:
 
 ```python
-# Save as 300 DPI PNG raster image (suitable for Word documents and presentations):
-fig.savefig("figures/wellbeing_trajectory.png", dpi=300, bbox_inches="tight")
+from pathlib import Path
+Path("figures").mkdir(exist_ok=True)   # savefig does not create folders
 
-# Save as vector graphic (ideal for LaTeX and journal publication):
-fig.savefig("figures/wellbeing_trajectory.pdf", bbox_inches="tight")
+# PNG at 300 DPI: Word documents and slides
+fig.savefig("figures/my_figure.png", dpi=300, bbox_inches="tight")
+
+# PDF (vector, sharp at any size): LaTeX and journals
+fig.savefig("figures/my_figure.pdf", bbox_inches="tight")
 ```
 
-Setting `bbox_inches="tight"` prevents axis labels from being clipped. Standard journal column widths typically measure 8.5 cm (single column) or 17.5 cm (full width). Defining figure sizes in code preserves font proportions when rendered on the printed page.
+Save each figure straight after drawing it, because `fig` is reused. `bbox_inches="tight"` stops labels being cut off but slightly changes the size. Journal columns are typically about 8.5 cm (single) or 17.5 cm (full width).
 
 ## Chapter review
 
 ### Summary
 
-- Summary statistics can mask fundamentally divergent distributions (Anscombe's quartet); visualizing data prior to modeling is essential.
-- Graphical perception theory demonstrates that position and length are decoded with greatest precision; key scientific comparisons must be mapped to aligned coordinates.
-- Continuous distributions are inspected using histograms and KDE density plots; group comparisons rely on box plots and strip plots; bivariate relationships are evaluated via scatter plots and regression trend lines.
-- Tidy longitudinal trajectories are plotted using `sns.lineplot()`, small multiples using `sns.lmplot(col=...)`, and correlation matrices using `sns.heatmap()`.
-- Ethical visual design requires zero-aligned baselines for bar charts, colorblind-accessible palettes (`viridis`, `vlag`), and transparent representation of within-group variance.
-- Publication-quality figures are saved using `fig.savefig()` at 300+ DPI or vector formats (`.pdf`, `.svg`).
+- Plot the data before modelling: identical summaries can hide different patterns.
+- Put the main comparison on a common position scale; start bars at zero.
+- Match the graph to the question and the variable types (@tbl-which-graph).
+- Say what an error bar or band means, and report the difference itself with an interval.
+- A graph suggests a pattern. It does not prove cause, equality or importance.
+- Show the spread, report how many values are missing, and use colorblind-safe palettes.
 
 ### Key terms
 
@@ -510,15 +548,15 @@ Anscombe's quartet, exploratory vs. explanatory graphics, graphical perception, 
 
 Work through these exercises in your browser using the [Chapter 4 Playground](../playground/chapter04.html) or download the starter project for VS Code.
 
-1. Using `first_sem`, generate a histogram of `study_hours`. Experiment with binwidths of 2, 5, and 10 hours, and evaluate which binning best reveals distribution shape.
+1. Using `first_sem`, generate a histogram of `study_hours`. Try bin widths of 2, 5 and 10 hours. Which shows the shape best?
 2. Construct a bar chart showing student counts across `employment` categories, ordered from `"None"` to `"Full-time job"`, using a colorblind-safe single color.
 3. Generate box plots comparing Semester 1 GPA across academic faculties, formatting axis labels clearly.
-4. Draw a scatter plot of caffeine consumption (`caffeine_mg`) against sleep hours (`sleep_hours`) in Semester 1 with an overlaid linear regression line, and describe the observed association.
+4. Draw a scatter plot of caffeine consumption (`caffeine_mg`) against sleep hours (`sleep_hours`) in Semester 1 with a fitted line. Report $n$ and $r$ with its 95% CI, and name one reason the association may not be causal.
 5. Save any figure created in this chapter to `figures/exercise_plot.png` at 300 DPI with tight bounding boxes.
-6. Redesign the faculty wellbeing bar chart into a horizontal strip plot showing both individual scores and group medians. Explain why this display is scientifically superior.
+6. Redesign the faculty wellbeing bar chart into a horizontal strip plot showing both individual scores and group medians. What does it show that the bar chart hides?
 
 ## Further reading
 
-- *Fundamentals of Data Visualization* by Claus O. Wilke [@wilke2019]: an exceptional, language-agnostic text on the principles of honest, effective visual communication.
+- *Fundamentals of Data Visualization* by Claus O. Wilke [@wilke2019]: principles of honest, effective graphs in any language.
 - Official documentation for [Seaborn](https://seaborn.pydata.org/) and [Matplotlib](https://matplotlib.org/).
 - "Graphical Perception" by William S. Cleveland and Robert McGill [@cleveland1984].
