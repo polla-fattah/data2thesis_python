@@ -93,7 +93,9 @@ The **problem** says why the topic matters: something is wrong, unknown, or disp
 
 Research questions come in three kinds, and each kind needs a different design and analysis. **Descriptive questions** ask *what is*, such as how many hours graduate students sleep; they need a sample that represents the population well. **Relational questions** ask *what goes with what*, such as whether students who sleep more have higher GPAs; they need measurements of both variables, and they establish association, not cause. **Causal questions** ask *what leads to what*, such as whether the workshop improves wellbeing; they need a design that rules out other explanations, ideally an experiment.
 
-The kind of question decides the kind of claim you can make. Much confusion in published research comes from asking a relational question and answering it in causal words ("sleep *improves* grades"). The section on study designs below returns to this.
+These kinds line up with the three aims above. Descriptive questions serve *describing*, and causal questions serve *explaining* in the strict sense. Relational questions sit in between: they are often asked for explanatory purposes, but on their own they show only association, so the wording of the conclusion matters.
+
+The kind of question decides the kind of claim you can make. Much confusion in published research comes from asking a relational question and answering it in causal words ("sleep *improves* grades").
 
 ## From a question to a hypothesis
 
@@ -112,37 +114,31 @@ The philosopher Karl Popper argued that what separates a scientific claim from o
 | Hypothesis | Could any result contradict it? |
 |---|---|
 | "The workshop changes how students feel." | No: higher, lower, or unchanged wellbeing all fit. Not falsifiable. |
-| "Invited students have higher wellbeing." | Yes: if their wellbeing is lower or the same, the hypothesis is wrong. Falsifiable. |
+| "Invited students have higher wellbeing." | Yes: a result in which invited students score the same or lower counts against it. Falsifiable. (With real, noisy data, "the same or lower" means not higher than chance alone would produce; see below.) |
 
 A hypothesis must also say whether it predicts a direction. A **directional hypothesis** predicts which group will be higher, or whether a relationship is positive or negative ("the workshop raises wellbeing"; "sleep is positively associated with GPA"). A **non-directional hypothesis** predicts a difference without specifying which way ("stress differs between faculties"). Directional hypotheses are stronger, because they forbid more results.
 
 ### The null hypothesis
 
-Statistical tests do not test the researcher's hypothesis directly. They test its opposite, the **null hypothesis** ($H_0$): the claim that nothing is going on, no difference and no relationship. The researcher's hypothesis becomes the **alternative hypothesis** ($H_1$). For the workshop, $H_1$ states that invited and not-invited students differ in average wellbeing at the end of semester 2, and $H_0$ that they have the same average wellbeing.
+Statistical tests do not test the researcher's hypothesis directly. They test its opposite, the **null hypothesis** ($H_0$): the claim that nothing is going on, no difference and no relationship. The researcher's hypothesis becomes the **alternative hypothesis** ($H_1$). For the workshop, the directional hypothesis above says that invited students score higher. Tests usually work with a two-sided alternative: $H_1$ states that invited and not-invited students *differ* in average wellbeing at the end of semester 2, in either direction, and $H_0$ that they have the same average wellbeing. A two-sided test is the cautious default and is used throughout this book, including the power calculation below. A one-sided test is justified only if the direction was fixed in advance and a difference the other way would be of no interest.
 
 Testing the opposite of what one believes may seem strange, but the null hypothesis has one great advantage: it is precise enough to calculate with. "The workshop helps" does not say how much, but "the workshop makes no difference" makes a sharp prediction: any difference between the groups is due to chance alone, to which students happened to be invited. If we know how large chance differences usually are, we can ask whether the difference in the data is larger than chance would easily produce.
 
-You can see this world of chance by simulation. Suppose the workshop truly does nothing. Then being invited is just an arbitrary label on students whose wellbeing is unaffected. The code below creates 300 imaginary students with wellbeing scores similar to those in the study (average 60, standard deviation about 11), splits them into two random groups of 150, and records the difference between the group averages. It then repeats this 5,000 times:
+You can see this world of chance by simulation. Suppose the workshop truly does nothing. Then being invited is just an arbitrary label on students whose wellbeing is unaffected. The code below draws wellbeing scores for two groups of 150 imaginary students from the same population (average 60, standard deviation about 11), as if the workshop did nothing, and records the difference between the group averages. It repeats this 5,000 times:
 
 ```{python}
-np.random.seed(2026)
+rng = np.random.default_rng(2026)
 n_sims = 5000
-chance_differences = np.empty(n_sims)
-groups = np.repeat(["Invited", "Not invited"], 150)
 
-for i in range(n_sims):
-    wellbeing = np.random.normal(loc=60, scale=11, size=300)
-    shuffled = np.random.permutation(groups)
-    diff = (
-        wellbeing[shuffled == "Invited"].mean()
-        - wellbeing[shuffled == "Not invited"].mean()
-    )
-    chance_differences[i] = diff
+# Each row is one simulated study; both groups come from the same population
+invited = rng.normal(loc=60, scale=11, size=(n_sims, 150))
+not_invited = rng.normal(loc=60, scale=11, size=(n_sims, 150))
+chance_differences = invited.mean(axis=1) - not_invited.mean(axis=1)
 
 pd.Series(chance_differences).describe().round(3)
 ```
 
-In Python, `np.random.normal()` draws random numbers from a Gaussian distribution, `np.random.permutation()` randomly shuffles group assignment labels, and a vectorized loop accumulates the null distribution. @fig-null-world shows the 5,000 differences:
+In Python, `rng.normal()` draws random numbers from a Gaussian distribution. Giving it `size=(n_sims, 150)` draws all 5,000 studies at once, one per row, and `.mean(axis=1)` averages each row, so no loop is needed. @fig-null-world shows the 5,000 differences:
 
 ```{python}
 #| label: fig-null-world
@@ -160,7 +156,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-Even when the workshop does nothing, the two groups almost never have exactly the same average: chance alone produces differences, usually small ones. In 95% of the simulated studies, the difference lies between `{python} f"{q025:.1f}"` and `{python} f"{q975:.1f}"` points (the dashed lines). A real study that found a difference of 5 points would therefore be hard to explain by chance, and would count as evidence against $H_0$. A difference of 1 point would not: it is exactly what chance produces. Chapter 7 turns this idea into the formal p-value, using the real empirical data.
+Even when the workshop does nothing, the two groups almost never have exactly the same average: chance alone produces differences, usually small ones. In 95% of the simulated studies, the difference lies between `{python} f"{q025:.1f}"` and `{python} f"{q975:.1f}"` points (the dashed lines). A real study that found a difference of 5 points would therefore be hard to explain by chance, and would count as evidence against $H_0$. A difference of 1 point would not: it is exactly what chance produces. This idea has a name. The **p-value** is the probability, if $H_0$ were true, of getting a difference at least as large as the one observed. The dashed lines are *not* a confidence interval: they describe what chance does when $H_0$ is true. A **confidence interval** is calculated from the real data and gives the range of effects that are compatible with them. The simulation also assumes independent students drawn from one population with a normal spread; real tests rely on similar assumptions, which Chapter 7 shows how to check. Chapter 7 then calculates the p-value and the interval from the real empirical data.
 
 Two things follow from this picture. First, **rejecting $H_0$ is not proving $H_1$**: it says only that "nothing is going on" is a poor explanation of the data. Second, **not rejecting $H_0$ is not proving it**: a small study can fail to detect a real effect, just as a blurred photograph can fail to show a real face.
 
@@ -171,7 +167,7 @@ Two things follow from this picture. First, **rejecting $H_0$ is not proving $H_
 | Research question | Hypothesis ($H_1$) | Null hypothesis ($H_0$) | What would count against $H_1$ | Chapters |
 |---|---|---|---|---|
 | RQ1 What does graduate life look like? | Descriptive: no hypothesis | none | none | 4, 6 |
-| RQ2 Do students sleep less than 7 hours? | Average sleep is below 7 hours | Average sleep is 7 hours | An average of 7 hours or more, or a confidence interval that includes 7 | 7 |
+| RQ2 Do students sleep less than 7 hours? | Average sleep is below 7 hours | Average sleep is 7 hours | An average of 7 hours or more. If the interval merely includes 7, the data are inconclusive, not contradictory | 7 |
 | RQ3 Does the workshop improve wellbeing? | Invited students have higher wellbeing in semester 2 | The groups have the same average wellbeing | A difference near zero or negative, with a narrow confidence interval | 7, 10 |
 | RQ4 Do faculties and study modes differ? | Stress differs between faculties (non-directional) | All faculties have the same average stress | Similar averages in every faculty | 7, 8 |
 | RQ5 What explains GPA? | More sleep goes with a higher GPA, allowing for study hours, stress, and support | The sleep coefficient is zero | A coefficient near zero or negative | 8 |
@@ -250,7 +246,9 @@ stress = pd.DataFrame({
 stress["stress"].describe().round(2)
 ```
 
-The resulting score is the study's operational definition of stress. Anyone who reads the thesis should be able to see exactly how it was built, which is why the methods chapter of a thesis describes every measure, and why the questionnaire items go in an appendix.
+The resulting score is the study's operational definition of stress, which is why a thesis describes every measure in its methods chapter and puts the questionnaire items in an appendix.
+
+Note that `mean(axis=1)` averages whichever items a student answered and skips missing ones (see `stress_3` for the second student above), so a score can rest on five items instead of six. That is a choice, and a thesis should report it, or require a minimum number of answered items.
 
 ::: {.callout-note}
 ## Self-report is a measurement choice
@@ -276,7 +274,13 @@ The level decides which summaries and tests make sense. The average faculty is m
 Python does not automatically infer the level of measurement; you tell it with Pandas types. Look at how Pandas initially reads `employment`:
 
 ```{python}
-students["employment"].value_counts()
+students["employment"].value_counts(dropna=False)
+```
+
+Look at the missing-value row. Pandas treats the text `"None"` as a missing value by default, so students with *no job* appear as `NaN` instead of as a category, and would silently disappear from every table and test. If the dataset has no genuinely missing answers for this variable, put them back before anything else (the cleaner fix is to read the file with `keep_default_na=False` or a custom `na_values` list):
+
+```{python}
+students["employment"] = students["employment"].fillna("None")
 ```
 
 Without an explicit ordered category, Pandas sorts by frequency or arbitrary order. But employment is **ordinal**: none, part-time, full-time is a real progression. Tell Pandas with an ordered Categorical:
@@ -300,7 +304,7 @@ print(students["financial_worry"].value_counts(dropna=False).sort_index())
 print("\nMedian financial worry:", students["financial_worry"].median())
 ```
 
-Scale scores, the average of several items, are usually treated as interval data, and the book does so. Averaging several items smooths out the unequal steps of each one. This is a convention with good empirical support, not a physical law; if an examiner asks, state that you followed it, and why.
+Scale scores, the average of several items, are usually treated as interval data, and the book does so. This is a convention, not a physical law. Averaging does not remove unequal spacing between answer options, but simulation studies suggest that standard methods are usually robust to it for scales built from several items (for example Norman, 2010). If an examiner asks, state that you followed the convention, and why.
 
 ### The roles variables play
 
@@ -312,7 +316,7 @@ The roles are not permanent properties of the variables; they come from the rese
 
 ```{mermaid}
 %%| label: fig-roles
-%%| fig-cap: "Three roles a third variable can play. Confounder: sleep affects both caffeine intake and GPA. Moderator: the effect of support on GPA depends on the programme. Mediator: the workshop may raise wellbeing by lowering stress."
+%%| fig-cap: "Three roles a third variable can play. Confounder (assumed): sleep is taken to affect both caffeine intake and GPA. Moderator: the effect of support on GPA depends on the programme. Mediator: the workshop may raise wellbeing by lowering stress."
 flowchart LR
   subgraph Confounder
     S1[Sleep] --> C1[Caffeine]
@@ -337,7 +341,9 @@ corr_matrix = first_sem[["caffeine_mg", "sleep_hours", "gpa"]].corr().round(2)
 corr_matrix
 ```
 
-Caffeine and GPA are negatively correlated (`{python} f"{corr_matrix.loc['caffeine_mg', 'gpa']:.2f}"`), but caffeine and sleep are strongly negatively correlated (`{python} f"{corr_matrix.loc['caffeine_mg', 'sleep_hours']:.2f}"`). Caffeine might be harming grades, or short-sleeping students might both drink more coffee and get lower grades; the correlation alone cannot tell which. Chapter 8 answers the question with a multiple regression that compares students with the same amount of sleep. The general lesson is that before you interpret any relationship, you should ask what else could produce it, and measure it if you can.
+Caffeine and GPA are negatively correlated (`{python} f"{corr_matrix.loc['caffeine_mg', 'gpa']:.2f}"`), but caffeine and sleep are strongly negatively correlated (`{python} f"{corr_matrix.loc['caffeine_mg', 'sleep_hours']:.2f}"`). Caffeine might be harming grades, or short-sleeping students might both drink more coffee and get lower grades; the correlation alone cannot tell which. Chapter 8 answers the question with a multiple regression that compares students with the same amount of sleep.
+
+Note that calling sleep a confounder is itself an *assumption* about the direction of cause. If caffeine instead shortens sleep, sleep is a mediator, and comparing students with the same sleep would remove part of a real effect of caffeine. The data cannot settle the direction; theory, timing (longitudinal data), or an experiment must. Caffeine and sleep are also self-reported (see the callout above), so measurement error can distort all three correlations. The general lesson is that before you interpret any relationship, you should ask what else could produce it, and measure it if you can.
 
 ## Reliability and validity
 
@@ -358,7 +364,7 @@ np.random.seed(1)
 panels = [
     ("Reliable and valid", 0.0, 0.0, 0.15),
     ("Reliable but not valid", 0.9, 0.8, 0.15),
-    ("Valid on average, not reliable", 0.0, 0.0, 0.70),
+    ("Accurate on average, not reliable", 0.0, 0.0, 0.70),
     ("Neither reliable nor valid", 0.8, -0.6, 0.70)
 ]
 
@@ -388,7 +394,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-A measure that is reliable but not valid is precise about the wrong thing: a bathroom scale that always shows two kilograms too much. A measure that is unreliable cannot be very valid, because its random errors hide whatever it measures. Reliability is therefore necessary for validity, but not enough.
+A measure that is reliable but not valid is precise about the wrong thing: a bathroom scale that always shows two kilograms too much. A measure that is unreliable cannot be very valid, because its random errors hide whatever it measures. Reliability is therefore necessary for validity, but not enough. The target is a simplification: it treats validity as freedom from systematic error, whereas real validity is also about whether the right construct was measured at all (see below).
 
 ### Kinds of reliability
 
@@ -401,14 +407,11 @@ Validity has several meanings. For a measure, **content validity** concerns whet
 The second kind can be checked in the wellbeing data. If the stress score measures stress, it should correlate strongly with burnout (a closely related construct), less strongly and negatively with supervisor support and satisfaction:
 
 ```{python}
-q_clean = questionnaire.copy()
-q_clean["stress_4"] = 6 - q_clean["stress_4"]
-
 scale_scores = pd.DataFrame({
-    "stress": q_clean[[f"stress_{i}" for i in range(1, 7)]].mean(axis=1),
-    "burnout": q_clean[[f"burnout_{i}" for i in range(1, 7)]].mean(axis=1),
-    "support": q_clean[[f"support_{i}" for i in range(1, 7)]].mean(axis=1),
-    "satisfaction": q_clean[[f"satisfaction_{i}" for i in range(1, 5)]].mean(axis=1)
+    "stress": stress["stress"],   # built above, with stress_4 already reversed
+    "burnout": questionnaire[[f"burnout_{i}" for i in range(1, 7)]].mean(axis=1),
+    "support": questionnaire[[f"support_{i}" for i in range(1, 7)]].mean(axis=1),
+    "satisfaction": questionnaire[[f"satisfaction_{i}" for i in range(1, 5)]].mean(axis=1)
 })
 validity_corr = scale_scores.corr().round(2)
 validity_corr
@@ -420,7 +423,7 @@ For a study as a whole, two further kinds of validity matter. **Internal validit
 
 ## Study designs
 
-*In one sentence: the design, not the statistics, decides whether a study can show cause.*
+*In one sentence: the design, more than the statistics, decides whether a study can show cause.*
 
 A **study design** is the plan for who is measured, on what, when, and under which conditions. @tbl-designs summarises the main designs.
 
@@ -432,6 +435,8 @@ A **study design** is the plan for who is measured, on what, when, and under whi
 | **Observational, longitudinal** | The same people measured repeatedly over time | Stronger evidence of order, but still association | The four semesters |
 
 : The main study designs {#tbl-designs}
+
+Observational studies are not useless for causal questions: specialised methods can support causal claims from them. But these methods rest on strong assumptions about what else affects the outcome, and the data cannot check those assumptions by themselves.
 
 ### Why random assignment works
 
@@ -461,7 +466,7 @@ balance_comparison.round(2)
 
 In this code, `expit()` from `scipy.special` turns any number into a probability between 0 and 1 via the standard logistic function, and `np.random.uniform()` draws a random number between 0 and 1 for each student; a student volunteers when their random draw is below their probability. The volunteers start the study `{python} f"{abs(balance_comparison.loc[0, 'difference']):.2f}"` points less stressed than the others, *before any workshop*. Any later difference in wellbeing would mix the workshop's effect with this head start. With random invitation, the two groups start almost identical, because chance does not favour any kind of student.
 
-Randomisation balances not only the variables you measured, but also the ones you did not: motivation, family support, health, and everything else. That is why a randomised experiment can support a causal claim. The real invitation in the wellbeing study, which was random, can be checked in the same way:
+Randomisation balances the groups *on average*, not only on the variables you measured, but also on the ones you did not: motivation, family support, health, and everything else. In any single study, chance can still leave some imbalance, which is why the check below is worth doing. Balance on average is why a randomised experiment can support a causal claim. The real invitation in the wellbeing study, which was random, can be checked in the same way:
 
 ```{python}
 merged_base = students.merge(stress, on="student_id")
@@ -476,12 +481,14 @@ balance_table = merged_base.groupby("workshop").agg(
 balance_table
 ```
 
-The two groups look very similar at baseline. A balance table like this belongs in any thesis with an experiment: it shows the reader that the randomisation worked.
+The two groups look very similar at baseline. A balance table like this belongs in any thesis with an experiment: it shows the reader that the groups started out similar on the variables measured. It cannot show that unmeasured variables are balanced, and small differences (such as a few percentage points in gender) are expected by chance.
 
 ::: {.callout-warning}
 ## Randomisation is about the treatment only
 
 The random invitation allows causal claims about **the workshop invitation**, and nothing else. The study's other questions, about sleep, stress, caffeine, and GPA, are observational: nobody assigned students their sleep. For those, the thesis can report associations, allow for the confounders that were measured, and discuss the ones that were not. Note, too, that what was randomised is the *invitation*, not attendance: many invited students attended only some sessions. Comparing students by the number of sessions they attended is a quasi-experiment again, because students chose how many sessions to attend.
+
+Two further cautions. The outcome, wellbeing, is self-reported by people who know whether they were invited, so expectations can influence their answers. And the analysis that keeps the benefit of randomisation compares the groups *as invited*, whether or not they attended (called **intention-to-treat**); it estimates the effect of the invitation, not of attending.
 :::
 
 ### Cross-sectional and longitudinal designs
@@ -508,7 +515,8 @@ The difference matters because they respond differently to sample size. A simula
 population = first_sem["wellbeing"].dropna().to_numpy()
 true_mean = population.mean()
 
-# Probability of answering voluntary survey rises with wellbeing
+# Probability of answering voluntary survey rises with wellbeing.
+# Both methods sample without replacement, so only the selection rule differs.
 prob_voluntary = expit((population - true_mean) / 10)
 prob_voluntary /= prob_voluntary.sum()
 
@@ -522,7 +530,7 @@ for n in [50, 200]:
             "method": "Random",
             "estimate": population[rand_idx].mean()
         })
-        vol_idx = np.random.choice(len(population), size=n, replace=True, p=prob_voluntary)
+        vol_idx = np.random.choice(len(population), size=n, replace=False, p=prob_voluntary)
         sim_records.append({
             "sample_size": f"{n} students",
             "method": "Voluntary",
@@ -562,7 +570,7 @@ g.set_axis_labels("Estimated average wellbeing", "Number of samples")
 plt.show()
 ```
 
-Random samples are centred on the true value; larger random samples are simply more precise. Voluntary samples miss the true value, and the larger voluntary sample misses it just as much, only more confidently. **A biased sample cannot be fixed by making it bigger.** The only remedies are a better sampling method, or knowing enough about the bias to correct for it.
+Random samples are centred on the true value; larger random samples are simply more precise. Voluntary samples miss the true value, and the larger voluntary sample still misses it by almost as much, only more confidently. **A biased sample cannot be fixed by making it bigger.** The only remedies are a better sampling method, or knowing enough about the bias to correct for it.
 
 ### Non-response and attrition
 
@@ -586,7 +594,7 @@ attrition_table = students_attrition.groupby("stayed").agg(
 attrition_table
 ```
 
-Of the `{python} len(leavers)` students who left, `{python} f"{attrition_table.loc['Left after year 1', 'percent_considered_dropout']:.0f}"`% had considered dropping out, compared with `{python} f"{attrition_table.loc['Stayed', 'percent_considered_dropout']:.0f}"`% of those who stayed. Any analysis of semesters 3 and 4 is therefore based on a group that is less likely to be struggling than the students who started. Chapter 6 describes this missing data in detail, and Chapter 10 uses a model that makes the best use of the incomplete records.
+Of the `{python} len(leavers)` students who left, `{python} f"{attrition_table.loc['Left after year 1', 'percent_considered_dropout']:.0f}"`% had considered dropping out, compared with `{python} f"{attrition_table.loc['Stayed', 'percent_considered_dropout']:.0f}"`% of those who stayed. Any analysis of semesters 3 and 4 is therefore based on a group that is less likely to be struggling than the students who started. The comparison rests on only `{python} len(leavers)` leavers, so these percentages are imprecise and would need an interval to interpret properly. Chapter 6 describes this missing data in detail, and Chapter 10 uses a model that makes the best use of the incomplete records. That model gives valid answers when the missing data depend only on what was observed (data *missing at random*). If students left for reasons the data do not capture, such as a crisis that was never measured, results can still be biased, so the assumption should be stated and discussed.
 
 ### Generalising from the sample
 
@@ -600,11 +608,11 @@ The wellbeing study's sample is all graduate students at one university who agre
 
 For every hypothesis, the plan names the variables, the analysis, and what would count as support. Writing it before collecting data forces you to check that you will collect everything you need, in a form you can analyse:
 
-| Hypothesis | Outcome | Predictor(s) | Analysis | Support if |
-|---|---|---|---|---|
-| Students sleep less than 7 hours | `sleep_hours` (semester 1) | none | One-sample t-test against 7 | The 95% confidence interval lies below 7 |
-| The workshop raises wellbeing | `wellbeing` (semester 2) | `workshop` | Two-sample t-test; mixed model over semesters | Invited students higher; interval excludes 0 |
-| Stress raises the odds of considering dropout | `considering_dropout` | stress score, with background variables | Logistic regression | Odds ratio above 1; interval excludes 1 |
+| Hypothesis | Outcome | Predictor(s) | Analysis | Support if | Assumptions to check |
+|---|---|---|---|---|---|
+| Students sleep less than 7 hours | `sleep_hours` (semester 1) | none | One-sample t-test against 7 | The 95% confidence interval lies below 7 | Independent students; no extreme outliers; self-reported hours |
+| The workshop raises wellbeing | `wellbeing` (semester 2) | `workshop` | Two-sample t-test; mixed model over semesters | Invited students higher; interval excludes 0 | Independent groups; similar spread; for the mixed model, roughly normal residuals and data missing at random |
+| Stress raises the odds of considering dropout | `considering_dropout` | stress score, with background variables | Logistic regression | Odds ratio above 1; interval excludes 1 | Independent students; enough dropouts per predictor; a roughly linear link between stress and the log odds |
 
 : Part of the study's analysis plan {#tbl-plan}
 
@@ -625,7 +633,7 @@ required_n = power_analyzer.solve_power(
 print(f"Required students per group: {int(np.ceil(required_n))}")
 ```
 
-With `effect_size=0.45`, Cohen's *d* indicates the standardized mean shift. The answer, about `{python} int(np.ceil(required_n))` students per group, is well below the study's 300 per group. Smaller effects need far larger samples:
+The answer, about `{python} int(np.ceil(required_n))` students per group, is well below the study's 300 per group. Smaller effects need far larger samples:
 
 ```{python}
 effect_sizes = {"small": 0.2, "medium": 0.5, "large": 0.8}
@@ -643,9 +651,13 @@ pd.Series(sample_sizes, name="Students per group")
 
 Halving the effect size roughly quadruples the sample needed. If the effect you expect is small, and your sample is small, a non-significant result tells you very little: the study could not have detected the effect even if it were there. Plan the sample size *before* collecting data, and report the calculation in the methods chapter. Chapter 7 returns to power, with a simulation that shows what it means.
 
+Two cautions about this calculation. First, effect sizes taken from published studies are often too large, because studies that find large effects are more likely to be published. A safer plan uses the smallest effect that would matter in practice. Second, the result is a minimum under ideal conditions: students lost to attrition, several hypotheses tested at once, and a more complex model than a t-test all reduce the power actually achieved.
+
 ### Preregistration and honest analysis
 
 Every analysis involves many small decisions: which students to exclude, which variables to control for, how to handle outliers, which test to use. Made after seeing the data, each decision can be nudged, often unconsciously, towards the result the researcher hoped for. With enough such choices, "significant" findings appear from pure noise.
+
+The same happens when many hypotheses are tested. If each test has a 5% chance of a false alarm, running 11 independent tests gives about a 43% chance ($1 - 0.95^{11}$) of at least one false alarm, even if nothing is going on. Report how many tests you ran, keep the few main confirmatory tests apart from the rest, and ask your supervisor about an adjustment such as Bonferroni or Holm for groups of related tests.
 
 The protection is to decide in advance. **Preregistration** means writing the hypotheses and analysis plan down, with a date, before analysing the data, for example on the Open Science Framework [@nosek2018]. Afterwards, analyses that follow the plan are reported as confirmatory, and anything else is reported honestly as exploratory. Preregistration does not forbid exploring; it only makes clear which results were predicted and which were found. Chapter 17 returns to this as part of reproducible research.
 
