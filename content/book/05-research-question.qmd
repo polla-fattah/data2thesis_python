@@ -105,6 +105,8 @@ A research question asks; a **hypothesis** answers in advance. It is the researc
 
 The hypothesis is useful because the data can disagree with it.
 
+To test this hypothesis, researchers should define how wellbeing will be measured before collecting the data. For example, both groups could complete the same validated wellbeing questionnaire at the end of semester 2. Researchers could then compare the average wellbeing scores of the two groups. A higher average in the invited group would support the prediction, but it would not prove that the workshop caused the difference.
+
 ### Falsifiability
 
 The philosopher Karl Popper argued that what separates a scientific claim from other claims is not that it can be proved, but that it can be **refuted**: it forbids certain results [@popper1959]. A claim that is compatible with every possible result tells us nothing. Compare:
@@ -119,6 +121,8 @@ A hypothesis must also say whether it predicts a direction. A **directional hypo
 ### The null hypothesis
 
 Statistical tests do not test the researcher's hypothesis directly. They test its opposite, the **null hypothesis** ($H_0$): the claim that nothing is going on, no difference and no relationship. The researcher's hypothesis becomes the **alternative hypothesis** ($H_1$). For the workshop, $H_1$ states that invited and not-invited students differ in average wellbeing at the end of semester 2, and $H_0$ that they have the same average wellbeing.
+
+It is important to remember that failing to reject the null hypothesis does not prove that the two groups are identical. It means that the data do not provide enough evidence to conclude that a difference exists. The study may have too few participants, or the actual difference may be too small to detect.
 
 Testing the opposite of what one believes may seem strange, but the null hypothesis has one great advantage: it is precise enough to calculate with. "The workshop helps" does not say how much, but "the workshop makes no difference" makes a sharp prediction: any difference between the groups is due to chance alone, to which students happened to be invited. If we know how large chance differences usually are, we can ask whether the difference in the data is larger than chance would easily produce.
 
@@ -163,6 +167,13 @@ plt.show()
 Even when the workshop does nothing, the two groups almost never have exactly the same average: chance alone produces differences, usually small ones. In 95% of the simulated studies, the difference lies between `{python} f"{q025:.1f}"` and `{python} f"{q975:.1f}"` points (the dashed lines). A real study that found a difference of 5 points would therefore be hard to explain by chance, and would count as evidence against $H_0$. A difference of 1 point would not: it is exactly what chance produces. Chapter 7 turns this idea into the formal p-value, using the real empirical data.
 
 Two things follow from this picture. First, **rejecting $H_0$ is not proving $H_1$**: it says only that "nothing is going on" is a poor explanation of the data. Second, **not rejecting $H_0$ is not proving it**: a small study can fail to detect a real effect, just as a blurred photograph can fail to show a real face.
+
+::: {.callout-note}
+## Statistical significance does not always mean practical importance
+
+A statistically significant result does not necessarily mean that the effect is large or useful in real life. For example, imagine that a student wellbeing workshop improves the average wellbeing score by only 0.5 points on a scale from 0 to 100. With a sufficiently large sample, this small difference could be statistically significant. However, it may be too small to make a meaningful difference in students' lives. Researchers should therefore consider both the size of the effect and its practical importance, rather than relying only on the p-value.
+
+:::
 
 ### Hypotheses for the whole study
 
@@ -345,6 +356,12 @@ Caffeine and GPA are negatively correlated (`{python} f"{corr_matrix.loc['caffei
 
 Two properties decide whether a measure can be trusted. **Reliability** is consistency: a student should get a similar stress score if they filled in the questionnaire again next week, with nothing changed, and the six stress items should agree with each other. **Validity** is whether the measure captures what it claims to measure: the stress score should reflect stress, and not something else, such as general negativity or tiredness on the day of the survey.
 
+::: {.callout-note}
+## Reliability does not always mean validity
+
+A questionnaire can give consistent results without measuring the right thing. For example, imagine that students receive similar stress scores every time they complete a questionnaire. This suggests that the questionnaire is reliable. However, if the questions mainly measure tiredness rather than stress, the questionnaire is not valid for measuring stress. Researchers should therefore check both reliability and validity before using questionnaire results.
+:::
+
 The classic picture is a target. Each shot is a measurement, and the centre is the true value. The code below simulates four measures, each shooting 30 times, and draws them:
 
 ```{python}
@@ -463,6 +480,14 @@ In this code, `expit()` from `scipy.special` turns any number into a probability
 
 Randomisation balances not only the variables you measured, but also the ones you did not: motivation, family support, health, and everything else. That is why a randomised experiment can support a causal claim. The real invitation in the wellbeing study, which was random, can be checked in the same way:
 
+::: {.callout-note}
+## Random assignment does not always make groups identical
+
+Random assignment helps reduce bias, but it does not guarantee that the two groups will be identical. For example, one group may have more stressed students than the other simply by chance.
+
+This difference is more likely when the sample size is small. Researchers should examine baseline differences between groups and consider their possible influence when interpreting the results.
+:::
+
 ```{python}
 merged_base = students.merge(stress, on="student_id")
 balance_table = merged_base.groupby("workshop").agg(
@@ -501,6 +526,8 @@ In **simple random sampling**, every member of the population has the same chanc
 ### Random error and bias
 
 A sample estimate can be wrong in two ways. **Random error** is the difference caused by which people happened to be selected: a different random sample would give a slightly different answer. **Bias** is a systematic difference: the sampling method tends to select certain kinds of people, so the estimate is off in one direction, every time.
+
+For example, imagine that a researcher wants to study stress levels among university students but collects responses only from students who visit the counselling centre. These students may experience more stress than other students. Therefore, the results may not represent the entire university population. Even if the researcher increases the number of participants, the sampling bias may remain.
 
 The difference matters because they respond differently to sample size. A simulation shows it. Treat the study's 600 students as a complete population, whose true average first-semester wellbeing is `{python} f"{first_sem['wellbeing'].mean():.1f}"`. Draw many samples in two ways: at random, and as a convenience sample where students with higher wellbeing are more likely to answer (a common pattern: people who are struggling are less likely to fill in surveys). Try samples of 50 and 200:
 
@@ -612,7 +639,19 @@ For every hypothesis, the plan names the variables, the analysis, and what would
 
 The simulation of the null world showed that chance differences are smaller with larger groups. So the size of the sample decides how small an effect a study can detect. The **power** of a study is the probability that it detects an effect of a given size, if the effect is real. A common target is 80%.
 
+::: {.callout-note}
+## Power calculations depend on assumptions
+
+A power calculation depends on the expected effect size. If the true effect is smaller than expected, the study may not have enough participants to detect it.
+
+Researchers should also consider possible dropout when planning the sample size. For example, if some students leave the study, the final sample may be smaller than planned, which can reduce statistical power.
+:::
+
+
 Power depends on three things: the sample size, the size of the effect, and the significance level ($\alpha$). Effect sizes are often expressed as Cohen's *d*: the difference between groups divided by the standard deviation (Chapter 7). Before her study, Elaf's reading suggested that brief wellbeing programmes improve wellbeing by roughly 0.4 to 0.5 standard deviations. In Python, `TTestIndPower` from `statsmodels.stats.power` calculates how many students each group needs to detect $d = 0.45$ with 80% power:
+
+
+Researchers can calculate the required sample size for several possible effect sizes before starting the study to check whether the available number of participants is sufficient.
 
 ```{python}
 power_analyzer = TTestIndPower()
