@@ -28,9 +28,9 @@ plt.rcParams["axes.titlesize"] = 12
 plt.rcParams["axes.labelsize"] = 11
 ```
 
-Research is almost always about more people than it can measure. A study of 600 graduate students is interesting because of what it says about graduate students in general, and a clinical trial of 200 patients matters because of the patients who will be treated after it. The step from the people measured to the people meant is called **statistical inference**. It rests on one uncomfortable fact: a different sample would have given different numbers. Inference is the discipline of saying how different, and of deciding when a pattern in a sample is strong enough to be believed.
+Statistical inference uses sample data to estimate population quantities and assess evidence about a hypothesis. Because repeated samples differ, conclusions must reflect sampling uncertainty and the study design.
 
-This chapter builds that discipline from the ground up. It starts with what happens when samples are drawn again and again, which leads to standard errors and confidence intervals. It then develops the logic of hypothesis testing by simulation, shuffling group labels until the meaning of a p-value can be seen, before turning to the formal tests that appear in almost every thesis. The hypotheses come from Chapter 5: whether graduate students sleep less than the recommended 7 hours (RQ2), and whether the wellbeing workshop improved wellbeing (RQ3).
+This chapter develops that reasoning through two questions from Chapter 5: whether graduate students sleep less than seven hours (RQ2) and whether random invitation to a wellbeing workshop improves wellbeing (RQ3).
 
 ::: {.callout-tip appearance="simple"}
 ## By the end of this chapter you will be able to
@@ -40,9 +40,9 @@ This chapter builds that discipline from the ground up. It starts with what happ
 - Explain the logic of a hypothesis test through an intuitive permutation test, and interpret a p-value correctly.
 - Explain Type I errors, Type II errors, statistical power, and the multiple testing problem, demonstrating each by simulation.
 - Conduct one-sample, two-sample (Welch), and paired $t$-tests in SciPy, and compute standardized effect sizes (Cohen's $d$).
-- Evaluate test assumptions (and understand why formal normality tests mislead in large samples), choosing non-parametric tests (Mann-Whitney $U$, Wilcoxon signed-rank) when appropriate.
+- Evaluate test-specific assumptions and graphical diagnostics, choosing rank-based tests (Mann-Whitney $U$, Wilcoxon signed-rank) when appropriate.
 - Test categorical relationships using chi-square goodness-of-fit and independence tests with Pandas and SciPy.
-- Choose the right statistical test for any bivariate research question, and report results in standard APA format in a thesis.
+- Choose a suitable statistical test for common bivariate research questions, and report results in standard APA format in a thesis.
 :::
 ::: {.callout-note appearance="simple" icon="false"}
 **Teaching & Practice:** [Interactive Lecture Slides](../slides/07-hypothesis-testing.html) · [Browser Playground Exercises](../playground/chapter07.html)
@@ -85,15 +85,16 @@ The thousand averages form a **sampling distribution**: the distribution of a st
 #| fig-alt: "Two histograms side by side. For samples of 5, the averages are widely spread and skewed to the right. For samples of 30, they are narrow and nearly symmetrical, centred on the same value."
 #| fig-width: 7
 #| fig-height: 3.4
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7, 3.4), sharey=True)
+common_bins = np.histogram_bin_edges(np.concatenate([means_5, means_30]), bins=35)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7, 3.4), sharex=True, sharey=True)
 
-sns.histplot(means_5, bins=35, color="#b0bec5", edgecolor="white", ax=ax1)
-ax1.set_title("Samples of 5 (Widely Spread & Skewed)")
+sns.histplot(means_5, bins=common_bins, color="#b0bec5", edgecolor="white", ax=ax1)
+ax1.set_title("Samples of 5")
 ax1.set_xlabel("Sample Mean Caffeine (mg)")
 ax1.set_ylabel("Number of Samples")
 
-sns.histplot(means_30, bins=35, color="#1d588c", edgecolor="white", ax=ax2)
-ax2.set_title("Samples of 30 (Narrow & Bell-Shaped)")
+sns.histplot(means_30, bins=common_bins, color="#1d588c", edgecolor="white", ax=ax2)
+ax2.set_title("Samples of 30")
 ax2.set_xlabel("Sample Mean Caffeine (mg)")
 
 sns.despine()
@@ -101,31 +102,43 @@ plt.tight_layout()
 plt.show()
 ```
 
-The figure demonstrates the foundational pillars of statistical inference:
+The sample means are centered near the reference mean of `{python} f"{caffeine.mean():.1f}"` mg, and vary less at $n = 30$ than at $n = 5$. Generalization beyond this reference data also depends on the selection mechanism (Chapter 5).
 
-1. **Unbiasedness**: Both distributions are centred on the average of all 600 students (`{python} round(caffeine.mean(), 1)` mg). A random sample average neither systematically overestimates nor underestimates the true population parameter.
-2. **Precision**: The averages of 30 students are packed far more tightly than the averages of 5. Larger sample sizes reduce random sampling variability.
-3. **The Central Limit Theorem (CLT)**: Although raw caffeine intake is heavily right-skewed, the sample means for $n = 30$ form a symmetrical, bell-shaped distribution. The CLT guarantees that regardless of the underlying population's shape, the sampling distribution of the mean approaches normality as $n$ increases. As an empirical rule of thumb, $n \ge 30$ provides sufficient normality for inference unless the underlying distribution is severely pathological.
+The **Central Limit Theorem (CLT)** states that for independent, identically distributed observations with finite, nonzero variance, the standardized sample mean approaches normality as $n$ increases. The raw data need not become normal. The rate of convergence depends on the population's shape; $n = 30$ is a guideline rather than a universal guarantee.
+
+For a more strongly skewed example, simulate 5,000 samples at each size from a Gamma distribution with shape 0.1 and scale 10 (population mean 1).
+
+```{python}
+clt_rng = np.random.default_rng(42)
+clt_results = []
+for n in [5, 30, 100, 500]:
+    m = clt_rng.gamma(shape=0.1, scale=10, size=(5000, n)).mean(axis=1)
+    clt_results.append({"n": n, "Mean": m.mean(),
+                        "Simulated SE": m.std(ddof=1), "Skewness": stats.skew(m)})
+pd.DataFrame(clt_results).round(2)
+```
+
+Considerable skewness can remain at $n = 30$. The decreasing SE illustrates improved precision, while declining skewness illustrates convergence; symmetry alone does not prove normality.
 
 ### The standard error
 
-The spread of a sampling distribution is called the **standard error** (SE). While standard deviation measures the variability of individual people, standard error measures the variability of sample estimates. A real study measures only one sample and cannot draw a thousand, but the standard error of a sample mean can be computed directly from that single sample:
+The spread of a sampling distribution is called the **standard error** (SE). While standard deviation measures the variability of individual people, standard error measures the variability of sample estimates. For independent observations with finite population variance, the standard error of the mean can be estimated from one sample:
 
 $$
 SE = \frac{s}{\sqrt{n}}
 $$
 
-where $s$ is the sample standard deviation and $n$ is the sample size. We can compare the theoretical formula with our simulation:
+where $s$ is the sample standard deviation and $n$ is the sample size. In the reference-population simulation with replacement, use its population SD (ddof=0) for the theoretical SE:
 
 ```{python}
 simulated_se = means_30.std(ddof=1)
-formula_se = caffeine.std(ddof=1) / np.sqrt(30)
+formula_se = caffeine.std(ddof=0) / np.sqrt(30)
 
 print(f"Simulated SE (spread of 1,000 means): {simulated_se:.2f} mg")
-print(f"Theoretical SE (s / sqrt(n)):          {formula_se:.2f} mg")
+print(f"Theoretical SE (population SD / sqrt(n)):          {formula_se:.2f} mg")
 ```
 
-The formula and simulation agree closely. Because the denominator is $\sqrt{n}$, halving the uncertainty of an estimate requires *quadrupling* the sample size.
+With fixed SD, halving the SE requires quadrupling the sample size. Clustered or dependent data can require different uncertainty estimates.
 
 ### Confidence intervals
 
@@ -157,23 +170,44 @@ print(f"Sample Mean:  {sleep_mean:.2f} hours")
 print(f"95% CI:       [{ci_low:.2f}, {ci_high:.2f}] hours")
 ```
 
-The average sleep of graduate students is plausibly between `{python} f"{ci_low:.2f}"` and `{python} f"{ci_high:.2f}"` hours per night. The interval is narrow because our sample ($N = 600$) is large.
+For the `{python} n_sleep` observed first-semester sleep measurements, the 95% interval extends from `{python} f"{ci_low:.2f}"` to `{python} f"{ci_high:.2f}"` hours under the sampling and model assumptions.
 
 ::: {.callout-note}
 ## Correct Interpretation of a Confidence Interval
 
-The "95%" describes the reliability of the estimation procedure over repeated sampling, not the probability that the fixed parameter lies in this specific realized interval. Over thousands of independent replications, approximately 95% of calculated 95% confidence intervals will bracket the true, unobserved population mean.
+The "95%" describes the reliability of the estimation procedure over repeated sampling, not the probability that the fixed parameter lies in this specific realized interval. Under the procedure’s assumptions, approximately 95% of intervals built over repeated samples will contain the population mean.
 :::
 
 ::: {.callout-warning}
 ## Mean ± SE is not a confidence interval
 
-Many researchers mistakenly report "Mean ± SE" in tables and interpret it as a confidence interval. A standard error represents only about a 68% interval. Always report the explicit 95% confidence interval ($[\bar{x} - t^* SE, \bar{x} + t^* SE]$).
+Mean ± SE is not a 95% confidence interval; its coverage is roughly 68% only under a normal approximation. Report a clearly specified confidence interval.
 :::
+
+A narrow interval can still be biased. In this synthetic experiment we deliberately select values above 10 from a normal reference population. Compare 1,000 intervals for the full-population mean at two sample sizes.
+
+```{python}
+bias_population = np.random.default_rng(42).normal(10, 2, 100000)
+bias_target = bias_population.mean()
+bias_rng = np.random.default_rng(42)
+bias_results = []
+for group, source in [("Random", bias_population),
+                      ("Selected above 10", bias_population[bias_population > 10])]:
+    for n in [30, 500]:
+        samples = bias_rng.choice(source, size=(1000, n), replace=True)
+        means = samples.mean(axis=1)
+        margin = stats.t.ppf(0.975, n-1) * samples.std(axis=1, ddof=1)/np.sqrt(n)
+        covered = (means-margin <= bias_target) & (bias_target <= means+margin)
+        bias_results.append({"Sampling": group, "n": n, "Mean": means.mean(),
+                             "CI width": (2*margin).mean(), "Coverage (%)": 100*covered.mean()})
+pd.DataFrame(bias_results).round(2)
+```
+
+Larger samples narrow intervals but do not automatically correct selection bias (Chapter 5).
 
 ### Bootstrap confidence intervals
 
-The analytical formula above works for means. For non-linear statistics such as medians, variances, or complex indices, no simple closed-form formula exists. The **bootstrap** solves this with an idea of brilliant computational simplicity: treat the observed sample as a proxy for the population, and draw thousands of resamples *with replacement* (each resample has size $n$, containing duplicate participants and omitting others). The distribution of the statistic across resamples estimates its sampling distribution.
+For statistics such as a median or complex index, a convenient uncertainty formula may be unavailable. The **bootstrap** estimates a sampling distribution by repeatedly resampling $n$ observations *with replacement* from the observed sample and recalculating the statistic.
 
 Suppose we collected caffeine intake from only 40 students, and need a 95% confidence interval for their **median** intake:
 
@@ -196,17 +230,35 @@ print(f"Sample Median:        {sample_median:.1f} mg")
 print(f"95% Bootstrap CI:     [{boot_ci_low:.1f}, {boot_ci_high:.1f}] mg")
 ```
 
-The true population median across all 600 students (`{python} round(np.median(caffeine), 1)` mg) falls cleanly inside this bootstrap interval. In modern Python, SciPy also provides `scipy.stats.bootstrap` to perform vectorised bootstrap confidence intervals automatically.
+The reference caffeine median is `{python} f"{np.median(caffeine):.1f}"` mg. One interval is an illustration rather than a validation of coverage. Bootstrap intervals are approximate and can be unreliable for very small or unrepresentative samples, extreme statistics or dependent observations. `scipy.stats.bootstrap` also offers alternatives such as BCa.
+
+Assess percentile bootstrap coverage with exponential data (known population median $\log(2)$), 1,000 independent experiments and 1,000 resamples per experiment:
+
+```{python}
+coverage_rng = np.random.default_rng(42)
+bootstrap_coverage = []
+for n in [3, 10, 40]:
+    covered = []
+    for _ in range(1000):
+        sample = coverage_rng.exponential(scale=1, size=n)
+        medians = np.median(coverage_rng.choice(sample, size=(1000, n), replace=True), axis=1)
+        lo, hi = np.percentile(medians, [2.5, 97.5])
+        covered.append(lo <= np.log(2) <= hi)
+    bootstrap_coverage.append({"n": n, "Coverage (%)": 100*np.mean(covered)})
+pd.DataFrame(bootstrap_coverage).round(2)
+```
+
+An extremely small sample can under-cover because resampling cannot recover information absent from the original sample.
 
 ## The logic of hypothesis testing
 
 A confidence interval describes which values are plausible. A **hypothesis test** addresses a sharper question: whether the observed data is consistent with a specific theoretical claim.
 
 The claim being evaluated is the **null hypothesis** ($H_0$): the statement of "no effect", "no difference", or "no association". The researcher's substantive claim is the **alternative hypothesis** ($H_1$). For the wellbeing workshop:
-- $H_0$: The workshop has zero effect on semester 2 student wellbeing ($\mu_{\text{invited}} - \mu_{\text{control}} = 0$).
-- $H_1$: The workshop changes student wellbeing ($\mu_{\text{invited}} - \mu_{\text{control}} \ne 0$).
+- $H_0$: Random invitation to the workshop has zero mean effect on semester 2 wellbeing ($\mu_{\text{invited}} - \mu_{\text{control}} = 0$).
+- $H_1$: Mean wellbeing differs between the invitation groups ($\mu_{\text{invited}} - \mu_{\text{control}} \ne 0$).
 
-Tests are anchored to the null hypothesis because $H_0$ provides an exact mathematical benchmark ($0$) against which chance variability can be simulated. If the workshop were inert, any difference between invited and non-invited students would arise solely from random assignment noise. We can simulate that chance mechanism directly.
+The null supplies a benchmark for the test statistic. Under a sharp null of no effect of invitation on any participant and the original random assignment design, labels can be reassigned to simulate the null distribution. This sharp null is stronger than equal means alone.
 
 ### A permutation test
 
@@ -218,8 +270,14 @@ semester2 = (
     .merge(students, on="student_id")
 )
 
-mean_invited = semester2.query("workshop == 'Invited'")["wellbeing"].mean()
-mean_control = semester2.query("workshop == 'Not invited'")["wellbeing"].mean()
+# Use the same nonmissing observations for the observed and shuffled comparisons.
+workshop_analysis = semester2.loc[
+    semester2["workshop"].isin(["Invited", "Not invited"]), ["workshop", "wellbeing"]
+].dropna()
+inv_wb = workshop_analysis.loc[workshop_analysis["workshop"] == "Invited", "wellbeing"]
+ctrl_wb = workshop_analysis.loc[workshop_analysis["workshop"] == "Not invited", "wellbeing"]
+mean_invited = inv_wb.mean()
+mean_control = ctrl_wb.mean()
 observed_gap = mean_invited - mean_control
 
 print(f"Invited Mean:     {mean_invited:.2f}")
@@ -227,15 +285,14 @@ print(f"Not Invited Mean: {mean_control:.2f}")
 print(f"Observed Gap:     {observed_gap:.2f} points")
 ```
 
-Invited students scored `{python} f"{observed_gap:.2f}"` points higher on average. If $H_0$ were true, the labels "Invited" and "Not invited" would be arbitrary stickers carrying no relationship to wellbeing: each student would have had the same score regardless of label.
+The observed mean difference (invited minus non-invited) is `{python} f"{observed_gap:.2f}"` points. Unrestricted shuffling requires exchangeability under the null; blocked or clustered assignments need permutations that preserve the design.
 
 Under $H_0$, we can randomly shuffle the workshop labels across students 5,000 times, recalculating the group difference each time to build the empirical **null distribution**:
 
 ```{python}
 rng = np.random.default_rng(2026)
-wellbeing_vals = semester2["wellbeing"].to_numpy()
-workshop_labels = semester2["workshop"].to_numpy()
-n_invited = (workshop_labels == "Invited").sum()
+wellbeing_vals = workshop_analysis["wellbeing"].to_numpy()
+n_invited = len(inv_wb)
 
 shuffled_gaps = []
 for _ in range(5000):
@@ -250,8 +307,8 @@ shuffled_gaps = np.array(shuffled_gaps)
 
 ```{python}
 #| label: fig-permutation
-#| fig-cap: "The null distribution from 5,000 random permutations of the workshop labels, with the observed difference marked in red. Not a single shuffle produced a difference as large as observed."
-#| fig-alt: "Histogram of 5,000 shuffled differences centred on zero, ranging between -3 and +3. A red vertical line marks the observed difference of +5.1 points far to the right."
+#| fig-cap: "The null distribution from 5,000 random permutations of the workshop labels, with the observed difference marked in red."
+#| fig-alt: "Histogram of shuffled differences centered near zero; a red line marks the observed mean difference."
 #| fig-width: 7
 #| fig-height: 3.6
 fig, ax = plt.subplots(figsize=(7, 3.6))
@@ -267,23 +324,26 @@ plt.tight_layout()
 plt.show()
 ```
 
-Under chance alone, differences rarely exceed $\pm 3.0$ points. The observed gap of $+5.1$ points lies entirely outside the null distribution. The proportion of permutations producing a difference at least as extreme as observed is the empirical **$p$-value**:
+Count the $b$ random permutations with absolute mean differences at least as extreme as the observed gap. For $B$ random permutations, use the adjusted Monte Carlo p-value $(b+1)/(B+1)$. Zero exceedances do not prove a zero true tail probability (see the [SciPy permutation test documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html)).
 
 ```{python}
-perm_p_value = (np.abs(shuffled_gaps) >= np.abs(observed_gap)).mean()
-print(f"Permutation p-value: {perm_p_value}")
+b_extreme = np.count_nonzero(np.abs(shuffled_gaps) >= abs(observed_gap))
+B = len(shuffled_gaps)
+perm_p_value = (b_extreme + 1) / (B + 1)
+print(f"Extreme permutations: {b_extreme} of {B}")
+print(f"Permutation p-value: {perm_p_value:.4g}")
 ```
 
-Not one of the 5,000 permutations matched or exceeded the observed gap ($p < .001$). Chance is a completely implausible explanation, and we reject the null hypothesis.
+The adjusted p-value is `{python} f"{perm_p_value:.4g}"`. Compare it with the prespecified significance level; a small value is evidence against the specified null, not a probability that the effect occurred by chance.
 
-Now contrast this with a comparison where no difference is expected: GPA by gender in semester 1.
+For contrast, consider GPA by gender in semester 1. For observational groups the permutation test assumes exchangeability under the distributional null; equal means alone need not justify unrestricted shuffling.
 
 ```{python}
 gpa_female = first_sem.query("gender == 'Female'")["gpa"].dropna()
 gpa_male = first_sem.query("gender == 'Male'")["gpa"].dropna()
 observed_gpa_gap = gpa_female.mean() - gpa_male.mean()
 
-gpa_vals = first_sem["gpa"].dropna().to_numpy()
+gpa_vals = np.concatenate([gpa_female.to_numpy(), gpa_male.to_numpy()])
 n_female = len(gpa_female)
 
 shuffled_gpa_gaps = []
@@ -293,22 +353,23 @@ for _ in range(5000):
     shuffled_gpa_gaps.append(gap)
 
 shuffled_gpa_gaps = np.array(shuffled_gpa_gaps)
-perm_p_gpa = (np.abs(shuffled_gpa_gaps) >= np.abs(observed_gpa_gap)).mean()
+b_gpa = np.count_nonzero(np.abs(shuffled_gpa_gaps) >= abs(observed_gpa_gap))
+perm_p_gpa = (b_gpa + 1) / (len(shuffled_gpa_gaps) + 1)
 
 print(f"Observed GPA Gap:     {observed_gpa_gap:.3f}")
 print(f"Permutation p-value:  {perm_p_gpa:.3f}")
 ```
 
-The difference between female and male GPAs is only `{python} f"{abs(observed_gpa_gap):.3f}"` grade points, and over half the permutations yield a gap at least that large ($p \approx 0.53$). This difference is indistinguishable from random noise: we fail to reject $H_0$.
+The observed absolute GPA gap is `{python} f"{abs(observed_gpa_gap):.3f}"` grade points (adjusted p = `{python} f"{perm_p_gpa:.3f}"`). A non-significant result is insufficient evidence against the null, not evidence that the distributions are identical.
 
-This **permutation test** contains the entire logic of statistical inference. Formal statistical tests differ only in using mathematical distributions ($t$, $F$, $\chi^2$) to derive the null distribution analytically.
+Permutation tests estimate a reference distribution by resampling; many formal tests instead use analytical distributions under their respective assumptions.
 
 ### The p-value
 
-The **$p$-value** is the probability of obtaining test results at least as extreme as the results actually observed, *under the assumption that the null hypothesis is true*.
+The **$p$-value** is the probability of obtaining test results at least as extreme as the results actually observed, *under the null hypothesis and the test assumptions*.
 
 - When $p < \alpha$ (conventionally $\alpha = 0.05$), the result is declared **statistically significant**, and we reject $H_0$.
-- When $p \ge \alpha$, the data is deemed consistent with $H_0$. We do *not* prove $H_0$ is true; we merely conclude that the evidence is insufficient to reject it.
+- When $p \ge \alpha$, we fail to reject $H_0$; insufficient evidence against it does not establish equality.
 
 ::: {.callout-important}
 ## What a p-value is NOT
@@ -325,33 +386,34 @@ Because inference relies on probabilities, any decision can be mistaken in two d
 | | $H_0$ is True in Reality | $H_0$ is False in Reality |
 |---|---|---|
 | **Decision: Reject $H_0$** | **Type I error** (False alarm, rate $\alpha$) | Correct decision (Power, $1 - \beta$) |
-| **Decision: Retain $H_0$** | Correct decision ($1 - \alpha$) | **Type II error** (Missed effect, rate $\beta$) |
+| **Decision: Fail to reject $H_0$** | Correct decision ($1 - \alpha$) | **Type II error** (Missed effect, rate $\beta$) |
 
 : The decision matrix in statistical hypothesis testing {#tbl-errors}
 
-The significance level $\alpha$ sets the Type I error rate. If we test a true null hypothesis repeatedly at $\alpha = 0.05$, exactly 5% of tests will be "significant" by pure chance. We can demonstrate this by splitting students into two random dummy groups 1,000 times:
+A valid level-$\alpha$ test controls the long-run Type I error probability at or below $\alpha$. The observed error rate fluctuates in finite simulations. Split students into random groups 1,000 times:
 
 ```{python}
 rng = np.random.default_rng(7)
-wellbeing_data = first_sem["wellbeing"].to_numpy()
+wellbeing_data = first_sem["wellbeing"].dropna().to_numpy()
+n_half = len(wellbeing_data) // 2
 
 false_alarms = []
 for _ in range(1000):
     perm = rng.permutation(wellbeing_data)
-    grp_a, grp_b = perm[:300], perm[300:]
+    grp_a, grp_b = perm[:n_half], perm[n_half:]
     res = stats.ttest_ind(grp_a, grp_b, equal_var=False)
     false_alarms.append(res.pvalue < 0.05)
 
 print(f"Empirical Type I Error Rate: {np.mean(false_alarms) * 100:.1f}%")
 ```
 
-Approximately 5% of tests sound a false alarm. A single isolated significant result is never definitive proof of an effect.
+The observed false-positive rate is `{python} f"{100*np.mean(false_alarms):.1f}"`%; a single rejection does not prove an effect.
 
 ### Statistical power
 
-**Power** ($1 - \beta$) is the probability of correctly rejecting a false null hypothesis—that is, detecting a real effect when it genuinely exists. Power depends on three factors:
+**Power** ($1 - \beta$) is the probability of correctly rejecting a false null hypothesis—that is, detecting a real effect when it genuinely exists. Power depends on the assumed effect, test and design, including these factors:
 1. **Sample size ($N$)**: Larger samples provide higher power.
-2. **True effect size ($\delta$)**: Larger effects are easier to detect.
+2. **True effect size ($\delta$)**: Larger effects relative to the within-group variability are easier to detect.
 3. **Significance threshold ($\alpha$)**: A stricter threshold (e.g. 0.01) reduces power.
 
 We can simulate how sample size affects the detection rate of a 5-point workshop effect ($SD = 11$):
@@ -397,33 +459,48 @@ plt.tight_layout()
 plt.show()
 ```
 
-A study with only 10 students per group detects a real effect only ~17% of the time, almost always ending in a false negative. Detecting this effect with standard 80% power requires approximately 77 students per group. Our study's 300 students per group provides $>99\%$ power.
+```{python}
+required_n = int(np.ceil(power_analysis.solve_power(
+    effect_size=d_effect, power=0.80, alpha=0.05, alternative="two-sided"
+)))
+planned_power = power_analysis.power(effect_size=d_effect, nobs1=300, alpha=0.05)
+```
+
+For the assumed five-point effect and SD 11, simulated power at 10 students per group is `{python} f"{powers[0]*100:.1f}"`%. The analytical model requires `{python} required_n` per group for 80% power; 300 per group gives `{python} f"{100*planned_power:.1f}"`% under the same assumptions.
 
 ### Multiple testing
 
-When running multiple statistical tests simultaneously, false alarm risks compound rapidly. For $k$ independent tests at $\alpha = 0.05$, the probability of at least one false positive (**family-wise error rate**, FWER) is:
+When running multiple statistical tests simultaneously, false alarm risks compound rapidly. For $k$ independent tests of true null hypotheses at $\alpha = 0.05$, the probability of at least one false positive (**family-wise error rate**, FWER) is:
 
 $$
 \text{FWER} = 1 - (1 - \alpha)^k
 $$
 
-For $k = 20$ tests, FWER is $1 - 0.95^{20} \approx 64.2\%$. Over 60% of studies running 20 tests on pure noise will report a "statistically significant" finding:
+For 20 independent tests under the global null, FWER is approximately 64.2%. Compare no correction with Bonferroni (FWER control) and Benjamini-Hochberg (control of the expected false discovery proportion under appropriate dependence conditions).
 
 ```{python}
-rng = np.random.default_rng(8)
-any_false = []
-for _ in range(1000):
-    p_set = [stats.ttest_ind(rng.normal(size=30), rng.normal(size=30)).pvalue for _ in range(20)]
-    any_false.append(any(p < 0.05 for p in p_set))
-
-print(f"Empirical FWER for 20 tests: {np.mean(any_false) * 100:.1f}%")
+multiple_rng = np.random.default_rng(42)
+alpha = 0.05
+n_tests = 20
+repetitions = 1000
+a = multiple_rng.normal(size=(repetitions, n_tests, 30))
+b = multiple_rng.normal(size=(repetitions, n_tests, 30))
+p_values = stats.ttest_ind(a, b, axis=-1, equal_var=False).pvalue
+uncorrected = (p_values < alpha).any(axis=1)
+bonferroni = (p_values < alpha / n_tests).any(axis=1)
+bh = [multipletests(p, alpha=alpha, method="fdr_bh")[0].any() for p in p_values]
+pd.DataFrame({
+    "Method": ["No correction", "Bonferroni", "Benjamini-Hochberg"],
+    "Experiments with at least one false rejection (%)":
+        [100*np.mean(uncorrected), 100*np.mean(bonferroni), 100*np.mean(bh)]
+}).round(2)
 ```
 
-To control false alarms across multiple tests, researchers apply corrections such as **Bonferroni** ($\alpha / k$) or Benjamini-Hochberg False Discovery Rate via `statsmodels.stats.multitest.multipletests`.
+All hypotheses in this simulation are true, so FDR and FWER coincide. In general FWER concerns any false rejection, while FDR concerns the expected proportion of false discoveries among rejections (zero if none are rejected). Define the hypothesis family and adjustment in advance.
 
 ## The one-sample t-test
 
-Research Question 2 asks whether graduate students sleep less than the recommended 7 hours. A **one-sample $t$-test** evaluates whether a sample mean differs significantly from a hypothesized value $\mu_0$:
+Research Question 2 asks whether graduate students sleep less than seven hours. As specified by the confidence-interval criterion in Chapter 5, use a two-sided test and interpret the direction from the estimated mean and interval. A **one-sample $t$-test** evaluates whether a sample mean differs significantly from a hypothesized value $\mu_0$:
 
 $$
 t = \frac{\bar{x} - \mu_0}{s / \sqrt{n}}
@@ -432,7 +509,7 @@ $$
 In SciPy, we call `scipy.stats.ttest_1samp`:
 
 ```{python}
-sleep_test = stats.ttest_1samp(first_sem["sleep_hours"].dropna(), popmean=7.0)
+sleep_test = stats.ttest_1samp(sleep_data, popmean=7.0, alternative="two-sided")
 ci = sleep_test.confidence_interval(confidence_level=0.95)
 
 print(f"t-statistic: {sleep_test.statistic:.2f}")
@@ -441,7 +518,7 @@ print(f"p-value:     {sleep_test.pvalue:.2e}")
 print(f"95% CI:      [{ci.low:.2f}, {ci.high:.2f}] hours")
 ```
 
-Graduate students sleep an average of `{python} f"{sleep_mean:.2f}"` hours per night, which is significantly below the 7-hour threshold ($t(595) = -11.96, p < .001$). The 95% confidence interval shows that students sleep between 24 and 38 minutes less than recommended each night.
+The observed mean is `{python} f"{sleep_mean:.2f}"` hours (t = `{python} f"{sleep_test.statistic:.2f}"`, df = `{python} int(sleep_test.df)`, p = `{python} f"{sleep_test.pvalue:.3g}"`). The estimated mean deficit relative to seven hours is `{python} f"{(7-sleep_mean)*60:.1f}"` minutes, with a 95% CI of `{python} f"[{(7-ci.high)*60:.1f}, {(7-ci.low)*60:.1f}]"` minutes.
 
 ## The two-sample t-test (Welch's t-test)
 
@@ -450,8 +527,7 @@ Research Question 3 compares the semester 2 wellbeing of students randomly invit
 A **two-sample $t$-test** compares the means of two independent groups. By default, `stats.ttest_ind` assumes equal variances. Setting `equal_var=False` performs **Welch's $t$-test**, which adjusts degrees of freedom for unequal group variances and is standard practice across scientific disciplines:
 
 ```{python}
-inv_wb = semester2.query("workshop == 'Invited'")["wellbeing"].dropna()
-ctrl_wb = semester2.query("workshop == 'Not invited'")["wellbeing"].dropna()
+# Reuse the same nonmissing invitation groups used for the permutation example.
 
 welch_test = stats.ttest_ind(inv_wb, ctrl_wb, equal_var=False)
 ci_diff = welch_test.confidence_interval(confidence_level=0.95)
@@ -464,12 +540,12 @@ print(f"95% CI diff:[{ci_diff.low:.2f}, {ci_diff.high:.2f}]")
 
 ```{python}
 #| label: fig-workshop
-#| fig-cap: "Wellbeing at the end of semester 2 by workshop invitation. The invited group shows an upward shift of 5.1 points."
+#| fig-cap: "Wellbeing at the end of semester 2 by workshop invitation."
 #| fig-alt: "Box plot of semester 2 wellbeing comparing invited and control students."
 #| fig-width: 6
 #| fig-height: 4
 fig, ax = plt.subplots(figsize=(6, 4))
-sns.boxplot(data=semester2, x="workshop", y="wellbeing", hue="workshop", palette=[navy, copper], legend=False, width=0.45, ax=ax)
+sns.boxplot(data=workshop_analysis, x="workshop", y="wellbeing", hue="workshop", palette=[navy, copper], legend=False, width=0.45, ax=ax)
 ax.set_xlabel(None)
 ax.set_ylabel("Wellbeing Index (0 to 100)")
 sns.despine(ax=ax)
@@ -479,19 +555,34 @@ plt.show()
 
 ### Effect size: Cohen's d
 
-Significance tells us whether an effect is distinguishable from zero; **Cohen's $d$** quantifies how large the difference is in units of standard deviations:
+**Cohen's $d$** describes the mean difference in pooled standard deviation units, not its practical importance. For a common-SD standardization of independent groups, use a sample-size-weighted pooled variance:
 
 $$
-d = \frac{\bar{x}_1 - \bar{x}_2}{s_{\text{pooled}}}, \quad s_{\text{pooled}} = \sqrt{\frac{s_1^2 + s_2^2}{2}}
+d = \frac{\bar{x}_1 - \bar{x}_2}{s_{\text{pooled}}}, \quad
+s_{\text{pooled}} = \sqrt{\frac{(n_1-1)s_1^2+(n_2-1)s_2^2}{n_1+n_2-2}}
 $$
+
+With equal group sizes this reduces to the average of the variances. If population variances differ substantially, justify the chosen standardizer.
 
 ```{python}
-s_pooled = np.sqrt((inv_wb.var(ddof=1) + ctrl_wb.var(ddof=1)) / 2)
-cohens_d = (inv_wb.mean() - ctrl_wb.mean()) / s_pooled
-print(f"Cohen's d: {cohens_d:.2f}")
+def independent_d(a, b):
+    a, b = np.asarray(a), np.asarray(b)
+    n1, n2 = len(a), len(b)
+    pooled_sd = np.sqrt(((n1-1)*a.var(ddof=1) + (n2-1)*b.var(ddof=1))/(n1+n2-2))
+    return (a.mean() - b.mean())/pooled_sd
+
+cohens_d = independent_d(inv_wb, ctrl_wb)
+effect_rng = np.random.default_rng(42)
+boot_d = np.array([
+    independent_d(effect_rng.choice(inv_wb, len(inv_wb), replace=True),
+                  effect_rng.choice(ctrl_wb, len(ctrl_wb), replace=True))
+    for _ in range(2000)
+])
+d_ci = np.percentile(boot_d, [2.5, 97.5])
+print(f"Cohen's d: {cohens_d:.2f}, 95% bootstrap CI [{d_ci[0]:.2f}, {d_ci[1]:.2f}]")
 ```
 
-Cohen (1988) defines effect sizes of $0.20$ as small, $0.50$ as medium, and $0.80$ as large. At $d = 0.46$, the workshop produced a solid small-to-medium effect.
+The effect estimate is `{python} f"{cohens_d:.2f}"` with approximate 95% bootstrap interval `{python} f"[{d_ci[0]:.2f}, {d_ci[1]:.2f}]"`. Cohen's (1988) small, medium and large benchmarks (0.20, 0.50 and 0.80) are rough guides; practical importance depends on the context.
 
 ## The paired t-test
 
@@ -516,33 +607,69 @@ print(f"p-value:     {paired_test.pvalue:.2e}")
 print(f"95% CI:      [{paired_ci.low:.2f}, {paired_ci.high:.2f}]")
 ```
 
-Invited students gained `{python} f"{np.mean(invited_students[2] - invited_students[1]):.2f}"` points on average between semesters 1 and 2 ($t(299) = 11.23, p < .001$).
+Among invited students, the mean change is `{python} f"{np.mean(invited_students[2] - invited_students[1]):.2f}"` points (t = `{python} f"{paired_test.statistic:.2f}"`, df = `{python} int(paired_test.df)`, p = `{python} f"{paired_test.pvalue:.3g}"`). A paired comparison measures change, not what caused it. A comparison of randomized invitation groups supports causal interpretation under the design assumptions; invitation and attendance are distinct.
+
+A synthetic example illustrates the distinction: both groups naturally improve by five points on average, with no additional effect of invitation.
+
+```{python}
+causal_rng = np.random.default_rng(42)
+before_demo = causal_rng.normal(60, 10, 100)
+control_before_demo = causal_rng.normal(60, 10, 100)
+invited_change_demo = causal_rng.normal(5, 3, 100)
+control_change_demo = causal_rng.normal(5, 3, 100)
+paired_demo = stats.ttest_rel(before_demo + invited_change_demo, before_demo)
+between_demo = stats.ttest_ind(invited_change_demo, control_change_demo, equal_var=False)
+print(f"Invited-group change p: {paired_demo.pvalue:.3g}")
+print(f"Between-group change p: {between_demo.pvalue:.3g}")
+```
+
+A significant within-group change can occur without a causal intervention effect.
 
 ## Assumptions of the t-test
 
-The validity of a $t$-test rests on three assumptions:
-1. **Independence**: Observations are independent across participants.
-2. **Normality**: Data within each group is approximately normal. By the CLT, this assumption is robust in sample sizes $N \ge 30$.
-3. **Homogeneity of Variance**: Equal spread across groups (bypassed entirely by using Welch's test, `equal_var=False`).
+Assumptions depend on the test and study design:
 
-### The trap of formal normality tests
+- **One-sample:** independent observations; normal observations for exact small-sample t inference.
+- **Independent samples:** independent observations within and across groups; within-group normality supports exact or approximate small-sample inference. Student's pooled test assumes equal variances; Welch's allows unequal variances.
+- **Paired:** independent pairs; normality for exact small-sample inference concerns the **within-pair differences**, not the original measurements separately.
 
-Researchers frequently run formal tests such as Shapiro-Wilk (`scipy.stats.shapiro`):
+Larger samples may make mean-based inference robust to departures from normality under the CLT conditions. Severe skewness, influential outliers and dependent observations can still matter.
+
+### Assessing normality
+
+Use Q-Q plots and tests such as Shapiro-Wilk as complementary diagnostics. A small normality p-value signals evidence of a departure but does not establish its practical importance; a large p-value does not prove normality.
 
 ```{python}
-sw_stat, sw_p = stats.shapiro(first_sem["sleep_hours"].dropna())
-print(f"Shapiro-Wilk W: {sw_stat:.4f}, p-value: {sw_p:.4e}")
+sw_stat, sw_p = stats.shapiro(sleep_data)
+paired_differences = invited_students[2] - invited_students[1]
+print(f"Sleep Shapiro-Wilk W: {sw_stat:.4f}, p = {sw_p:.4g}")
+print(f"Paired differences Shapiro-Wilk p = {stats.shapiro(paired_differences).pvalue:.4g}")
 ```
 
-Shapiro-Wilk rejects normality ($p < .001$), yet Chapter 6 proved that sleep hours follow the 68-95-99.7 rule and lie directly on the Q-Q line. In large samples ($N = 600$), formal goodness-of-fit tests flag minuscule, practically harmless departures. Visual inspection via Q-Q plots is far superior to formal $p$-values for judging normality.
+```{python}
+#| label: fig-test-diagnostics
+#| fig-cap: "Q-Q plots of observed sleep measurements and paired wellbeing differences."
+#| fig-alt: "Two Q-Q plots comparing observed sample quantiles with theoretical normal quantiles."
+#| fig-width: 7
+#| fig-height: 3.4
+fig, axes = plt.subplots(1, 2, figsize=(7, 3.4))
+stats.probplot(sleep_data, dist="norm", plot=axes[0])
+axes[0].set_title("Sleep measurements")
+stats.probplot(paired_differences, dist="norm", plot=axes[1])
+axes[1].set_title("Paired differences")
+plt.tight_layout()
+plt.show()
+```
+
+Inspect departures from the line in light of the sample size, outliers and study design.
 
 ## Non-parametric tests
 
-When data is severely skewed and sample sizes are small ($n < 20$), or when the outcome is ordinal, **non-parametric tests** analyze data ranks rather than raw values.
+Rank-based non-parametric tests can be useful for ordinal data or distributional comparisons. They have their own assumptions and do not necessarily test the same parameter as a t-test.
 
 ### Mann-Whitney U test
 
-The **Mann-Whitney $U$ test** replaces the independent two-sample $t$-test. For right-skewed caffeine intake by gender:
+The **Mann-Whitney $U$ test** compares the distributions of independent groups using ranks. A median or location interpretation requires additional assumptions such as similar shapes and spreads. For caffeine intake by gender:
 
 ```{python}
 caff_f = first_sem.query("gender == 'Female'")["caffeine_mg"].dropna()
@@ -553,26 +680,48 @@ print(f"Female Median: {caff_f.median():.1f} mg, Male Median: {caff_m.median():.
 print(f"Mann-Whitney U: {u_stat:.1f}, p-value: {u_p:.3f}")
 ```
 
-The difference between female and male medians is not statistically significant ($p = 0.52$).
+The rank test produces p = `{python} f"{u_p:.3f}"`. This is evidence about distributions, rather than necessarily about medians.
+
+```{python}
+# Construct two illustrative groups with identical observed medians.
+rank_a = np.repeat([-2, 0, 1], [49, 2, 49])
+rank_b = np.repeat([-1, 0, 10], [49, 2, 49])
+rank_demo = stats.mannwhitneyu(rank_a, rank_b, alternative="two-sided")
+print(f"Medians: {np.median(rank_a):.1f}, {np.median(rank_b):.1f}")
+print(f"U = {rank_demo.statistic:.1f}, p = {rank_demo.pvalue:.3g}")
+```
+
+Identical observed medians can coexist with very different rank distributions. This constructed example illustrates the statistic, not an empirical population conclusion.
 
 ### Wilcoxon signed-rank test
 
-The **Wilcoxon signed-rank test** is the non-parametric analogue to the paired $t$-test. Evaluating paired change for invited students:
+The **Wilcoxon signed-rank test** uses signed ranks of paired differences. Independent pairs and symmetry of the differences about zero underpin its null and location interpretation; ties and zero differences need appropriate handling. Evaluating paired change for invited students:
 
 ```{python}
 w_stat, w_p = stats.wilcoxon(invited_students[2], invited_students[1], alternative="two-sided")
 print(f"Wilcoxon statistic: {w_stat:.1f}, p-value: {w_p:.2e}")
 ```
 
-Both parametric and non-parametric paired tests agree: wellbeing improvements are highly significant.
+The signed-rank test gives p = `{python} f"{w_p:.3g}"`. The tests address different features of the difference distribution; neither alone establishes a causal intervention effect.
 
 ## Chi-square tests
 
-When both predictor and outcome are categorical, the **chi-square test** ($\chi^2$) compares observed frequency counts ($O$) with expected frequencies ($E$) under the null hypothesis of independence:
+The **chi-square statistic** ($\chi^2$) compares observed frequency counts ($O$) with expected frequencies ($E$) under a specified null model:
 
 $$
 \chi^2 = \sum \frac{(O - E)^2}{E}
 $$
+
+### Chi-square goodness-of-fit
+
+A goodness-of-fit test compares observed counts in one categorical variable with prespecified probabilities. For a hypothetical study with three equally probable categories, compare counts of 95, 105 and 100 with expected counts of 100 each.
+
+```{python}
+gof = stats.chisquare([95, 105, 100], f_exp=[100, 100, 100])
+print(f"Chi-square = {gof.statistic:.2f}, p = {gof.pvalue:.3f}")
+```
+
+The result does not provide sufficient evidence against equal proportions. The test assumes independent observations and adequate expected counts.
 
 ### Chi-square test of independence
 
@@ -587,11 +736,11 @@ chi2_res = stats.chi2_contingency(contingency)
 print(f"\nChi-Square: {chi2_res.statistic:.2f}")
 print(f"df:         {chi2_res.dof}")
 print(f"p-value:    {chi2_res.pvalue:.4f}")
-print("\nExpected Frequencies (all must be >= 5):")
+print("\nExpected frequencies (check the chi-square approximation):")
 print(np.round(chi2_res.expected_freq, 1))
 ```
 
-Employment is significantly associated with dropout considerations ($\chi^2(2) = 11.23, p = .0036$). All expected cell counts exceed 5, confirming test validity.
+The table gives chi-square = `{python} f"{chi2_res.statistic:.2f}"`, df = `{python} int(chi2_res.dof)`, p = `{python} f"{chi2_res.pvalue:.4f}"`. The minimum expected count is `{python} f"{chi2_res.expected_freq.min():.2f}"`. Adequate expected counts support the large-sample approximation but do not establish independence or valid sampling. The association alone is not evidence that employment causes dropout considerations.
 
 We quantify categorical association using **Cramér's $V$**:
 
@@ -606,7 +755,22 @@ cramers_v = np.sqrt(chi2_res.statistic / (n_obs * min_dim))
 print(f"Cramer's V: {cramers_v:.3f}")
 ```
 
-$V = 0.14$ indicates a small-to-moderate categorical association.
+Interpret the association's strength in context. An approximate bootstrap interval for $V$ can be obtained by resampling the observed joint-category proportions under independent categorical sampling. Percentile intervals can be biased near zero; interpret them cautiously.
+
+```{python}
+v_rng = np.random.default_rng(42)
+v_draws = v_rng.multinomial(n_obs, contingency.to_numpy().ravel()/n_obs, size=2000)
+boot_v = []
+for draw in v_draws:
+    tbl = draw.reshape(contingency.shape)
+    if (tbl.sum(axis=0) > 0).all() and (tbl.sum(axis=1) > 0).all():
+        res = stats.chi2_contingency(tbl)
+        boot_v.append(np.sqrt(res.statistic/(n_obs*min_dim)))
+v_ci = np.percentile(boot_v, [2.5, 97.5])
+dropout_pct = 100*contingency.div(contingency.sum(axis=1), axis=0)
+print(f"Cramer's V: {cramers_v:.3f}, approximate 95% CI [{v_ci[0]:.3f}, {v_ci[1]:.3f}]")
+print(dropout_pct.round(2))
+```
 
 ## Choosing the right test
 
@@ -614,33 +778,34 @@ $V = 0.14$ indicates a small-to-moderate categorical association.
 
 | Question Type | Data Types | Parametric Test | Non-Parametric Alternative | SciPy Implementation |
 |---|---|---|---|---|
-| Single mean vs fixed value | 1 Numeric continuous | One-sample $t$-test | Wilcoxon signed-rank | `stats.ttest_1samp(x, popmean)` |
+| Single mean vs fixed value | 1 Numeric continuous | One-sample $t$-test | Signed-rank for symmetric location (not a general mean test) | `stats.ttest_1samp(x, popmean)` |
 | 2 independent groups | 1 Numeric, 1 Binary factor | Two-sample Welch $t$-test | Mann-Whitney $U$ test | `stats.ttest_ind(x, y, equal_var=False)` |
 | 2 paired observations | 1 Numeric paired | Paired $t$-test | Wilcoxon signed-rank | `stats.ttest_rel(x2, x1)` |
 | 3+ independent groups | 1 Numeric, 1 Multi-group factor | One-way ANOVA (Ch 8) | Kruskal-Wallis test | `stats.f_oneway(*groups)` |
-| Observed counts vs expected | 1 Categorical | $\chi^2$ Goodness-of-fit | Exact binomial test | `stats.chisquare(f_obs, f_exp)` |
-| 2 categorical variables | 2 Categorical | $\chi^2$ Test of Independence | Fisher's exact test | `stats.chi2_contingency(table)` |
+| Observed counts vs expected | 1 Categorical | $\chi^2$ Goodness-of-fit | Exact binomial test (two categories) | `stats.chisquare(f_obs, f_exp)` |
+| 2 categorical variables | 2 Categorical | $\chi^2$ Test of Independence | Fisher's exact test (especially 2 × 2) | `stats.chi2_contingency(table)` |
 
 : Master test selection guide for empirical research {#tbl-choose-test}
 
 ## Reporting results in a thesis
 
-Every empirical result in a thesis results chapter must report:
-1. Descriptive metrics ($M$ and $SD$, or Median and IQR).
-2. Test statistic, degrees of freedom, and exact $p$-value.
-3. Standardized effect size (Cohen's $d$, $r$, or Cramér's $V$) with its 95% confidence interval.
+Report analysis sample sizes, suitable descriptive statistics, the test and assumptions, test statistic and degrees of freedom where applicable, p-value, and an effect estimate with uncertainty. Interpret the size in original units where meaningful, with standardized effects where appropriate. Describe study-design and missing-data limitations. Very small p-values may be given in scientific notation or as p < .001, not zero.
 
 ::: {.callout-tip}
 ## Model Thesis Write-Ups
 
-**One-Sample $t$-test:**
-> Graduate students slept significantly fewer hours than the clinically recommended 7 hours per night ($M = 6.48$, $SD = 1.07$, 95% CI $[6.40, 6.57]$), $t(595) = -11.96$, $p < .001$, representing an average deficit of 31 minutes per night.
+**One-sample t-test:**
 
-**Two-Sample Welch's $t$-test:**
-> Students invited to the wellbeing workshop reported significantly higher wellbeing at the conclusion of semester 2 ($M = 58.74$, $SD = 10.96$) than non-invited peers ($M = 53.64$, $SD = 11.08$), mean difference = $5.10$ points, 95% CI $[3.33, 6.87]$, $t(597.9) = 5.63$, $p < .001$, $d = 0.46$. A 5,000-resample permutation test yielded identical conclusions ($p < .001$). The null hypothesis of no intervention effect was rejected.
+> Mean sleep duration was `{python} f"{sleep_mean:.2f}"` hours (SD = `{python} f"{sleep_data.std(ddof=1):.2f}"`, n = `{python} n_sleep`, 95% CI `{python} f"[{ci.low:.2f}, {ci.high:.2f}]"`); t = `{python} f"{sleep_test.statistic:.2f}"`, df = `{python} int(sleep_test.df)`, p = `{python} f"{sleep_test.pvalue:.3g}"`. The mean deficit relative to seven hours was `{python} f"{(7-sleep_mean)*60:.1f}"` minutes.
 
-**Chi-Square Test of Independence:**
-> Considerations of programme withdrawal were significantly associated with employment status, $\chi^2(2) = 11.23$, $p = .004$, Cramér's $V = 0.14$. Specifically, 25.0% of students employed full-time considered dropping out, compared to only 12.5% of students without external employment.
+**Two-sample Welch t-test:**
+
+> Mean wellbeing was `{python} f"{inv_wb.mean():.2f}"` (SD = `{python} f"{inv_wb.std(ddof=1):.2f}"`, n = `{python} len(inv_wb)`) in the invited group and `{python} f"{ctrl_wb.mean():.2f}"` (SD = `{python} f"{ctrl_wb.std(ddof=1):.2f}"`, n = `{python} len(ctrl_wb)`) in the non-invited group. Mean difference = `{python} f"{observed_gap:.2f}"` points, 95% CI `{python} f"[{ci_diff.low:.2f}, {ci_diff.high:.2f}]"`; t = `{python} f"{welch_test.statistic:.2f}"`, df = `{python} f"{welch_test.df:.1f}"`, p = `{python} f"{welch_test.pvalue:.3g}"`, d = `{python} f"{cohens_d:.2f}"` (bootstrap CI `{python} f"[{d_ci[0]:.2f}, {d_ci[1]:.2f}]"`). The adjusted permutation p-value was `{python} f"{perm_p_value:.4g}"`. The estimates concern invitation rather than attendance.
+
+**Chi-square test of independence:**
+
+> Employment status and dropout considerations: chi-square = `{python} f"{chi2_res.statistic:.2f}"`, df = `{python} int(chi2_res.dof)`, p = `{python} f"{chi2_res.pvalue:.4f}"`, Cramér's V = `{python} f"{cramers_v:.3f}"` (approximate bootstrap CI `{python} f"[{v_ci[0]:.3f}, {v_ci[1]:.3f}]"`). The within-group percentages printed above describe the pattern of association.
+
 :::
 
 ::: {.callout-note icon="false"}
@@ -666,23 +831,19 @@ Patients gained an average of 1.58 hours of extra sleep under Drug 2 ($t(9) = 4.
 
 ## Common misconceptions
 
-- **"A $p$-value represents the probability that the hypothesis is true."** A $p$-value evaluates $P(\text{data} | H_0)$, not $P(H_0 | \text{data})$.
-- **"Failing to reject $H_0$ proves that no difference exists."** Underpowered studies frequently fail to detect true effects.
-- **"Statistical significance implies real-world importance."** With large samples, minuscule, clinically irrelevant effects become significant. Always interpret effect size.
-- **"$p = 0.049$ and $p = 0.051$ represent contradictory scientific realities."** Both provide virtually identical evidential weight. The $0.05$ cutoff is an arbitrary social convention.
-- **"Normality tests must dictate whether to use a $t$-test."** In large samples ($N \ge 50$), formal tests flag harmless trivia. Rely on Q-Q plots and central limit theorem robustness.
+- Failing to reject $H_0$ does not establish no effect; low power can hide meaningful differences.
+- Crossing .05 is not proof of practical importance; interpret magnitude, uncertainty and design.
+- A formal normality-test p-value should not dictate the choice of test alone.
 
 ## Chapter review
 
 ### Summary
 
-- A sample statistic estimates an unobserved population parameter. Its sampling variability is quantified by the standard error ($SE = s / \sqrt{n}$).
-- The Central Limit Theorem guarantees that sampling distributions of means approach normality as sample sizes increase.
-- Confidence intervals convey parameter precision. Bootstrap resamples provide non-parametric intervals for any statistic.
-- Hypothesis testing evaluates whether observed differences exceed chance expectations under $H_0$. Permutation tests demonstrate this directly through shuffling.
-- Type I error ($\alpha$) is the false positive rate; statistical power ($1 - \beta$) is the probability of detecting true effects.
-- Independent Welch $t$-tests, paired $t$-tests, and chi-square tests evaluate continuous and categorical bivariate differences.
-- Always report descriptive statistics, test statistics, exact $p$-values, effect sizes, and 95% confidence intervals.
+- Standard error quantifies sampling variability; the classical CLT describes the approximation of standardized means under its conditions.
+- Confidence intervals convey estimation uncertainty; bootstrap intervals are approximate and depend on the sample and statistic.
+- Hypothesis tests assess evidence under a null model. Random permutation tests require exchangeability and a finite-resampling correction.
+- Control Type I error and multiplicity; choose adequate power for a specified meaningful effect.
+- Match the test to the design and target parameter; report estimates, uncertainty and limitations.
 
 ### Key terms
 
@@ -695,7 +856,7 @@ The [playground](../playground/chapter07.html) provides interactive Python exerc
 1. Draw 1,000 samples of size 10 from first-semester `study_hours` and compute their means. Repeat with samples of size 50. Plot both sampling distributions and compare their standard errors.
 2. Calculate a 95% confidence interval for average first-semester GPA using `stats.t.interval` and interpret the result in words.
 3. Test whether average first-semester student wellbeing differs from a baseline threshold of 60. State the formal hypotheses, run a one-sample $t$-test, and write an APA summary sentence.
-4. Compare first-semester GPA between full-time and part-time students using both a 5,000-resample permutation test and an independent Welch's $t$-test. Compute Cohen's $d$ and evaluate whether study mode affects academic performance.
+4. Compare first-semester GPA between full-time and part-time students using both a 5,000-resample permutation test and an independent Welch's $t$-test. Compute Cohen's $d$ and evaluate whether study mode is associated with academic performance.
 5. Using `statsmodels.stats.power.TTestIndPower`, calculate the sample size per group required to detect a smaller workshop effect of $d = 0.30$ with 80% power at $\alpha = 0.05$.
 6. Test whether living away from family (`lives_away`) is associated with considerations of dropping out (`considering_dropout`). Run a chi-square test of independence, verify expected frequencies, and compute Cramér's $V$.
 
