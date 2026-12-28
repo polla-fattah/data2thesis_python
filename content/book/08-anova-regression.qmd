@@ -26,9 +26,9 @@ plt.rcParams["axes.labelsize"] = 11
 plt.rcParams["figure.autolayout"] = True
 ```
 
-Most research questions involve more than two groups or more than one explanation. A researcher may want to compare five faculties rather than two, to know which of several factors go together with better grades, or to find what makes a student more likely to consider leaving a programme. Each of these questions asks, in one way or another, how much of the variation in an outcome can be traced to other variables. Students differ in stress, grades, and wellbeing; the task is to find which part of those differences is connected with faculty, sleep, or support, and which part remains unexplained.
+Most research questions involve more than two groups or more than one explanation: five faculties rather than two, or several factors that may go with better grades. Each asks how much of the variation in an outcome is connected with other variables, and how much remains unexplained.
 
-This chapter introduces the two families of methods built on that idea, which together are probably the most widely used tools in quantitative research. **Analysis of variance** (ANOVA) compares the averages of three or more groups by splitting variation into the part between groups and the part within them. **Regression** models how an outcome depends on one or more predictors: linear regression for numeric outcomes such as GPA, and logistic regression for yes-or-no outcomes such as considering dropout. In the study, they answer three research questions: whether stress differs between faculties and study modes (RQ4), what explains students' grades (RQ5), and who considers dropping out (RQ9).
+This chapter introduces two families of methods built on that idea. **Analysis of variance** (ANOVA) compares the averages of three or more groups by splitting variation into the part between groups and the part within them. **Regression** models how an outcome depends on one or more predictors: linear regression for numeric outcomes such as GPA, and logistic regression for yes-or-no outcomes such as considering dropout. In the study, they answer three research questions: whether stress differs between faculties and study modes (RQ4), what explains students' grades (RQ5), and who considers dropping out (RQ9).
 
 ::: {.callout-tip appearance="simple"}
 ## By the end of this chapter you will be able to
@@ -69,7 +69,7 @@ students["employment"] = students["employment"].fillna("None")
 
 ## One-way ANOVA
 
-The first question is whether stress differs between the five faculties. One approach would be a t-test for every pair of faculties, but that is 10 tests. Chapter 7 showed that each test has a 5% chance of a false alarm, and that the risks accumulate: across 10 independent tests, the chance of at least one false alarm is about 40%. **Analysis of variance** (ANOVA) avoids the problem by asking one question first: whether the faculty averages differ *at all*.
+The first question is whether stress differs between the five faculties. One approach would be a t-test for every pair of faculties, but that is 10 tests. Chapter 7 showed that each test has a 5% chance of a false alarm, and that the risks accumulate: if the 10 tests were independent, the chance of at least one false alarm would be about 40% (pairwise tests share data, so the exact figure differs, but the problem remains). **Analysis of variance** (ANOVA) avoids the problem by asking one question first: whether the faculty averages differ *at all*.
 
 ### Partitioning variation
 
@@ -120,12 +120,9 @@ $$
 F = \frac{\text{variation between groups}}{\text{variation within groups}}
 $$
 
-An F close to 1 means that the group averages differ no more than chance would produce; a large F means that they differ more. In Python, we can fit a linear model using `statsmodels.formula.api.ols` and compute the ANOVA table using `anova_lm`:
+An F close to 1 means that the group averages differ no more than chance would produce; a large F means that they differ more. In Python, `smf.ols` fits the model and `anova_lm` produces the ANOVA table:
 
 ```{python}
-import statsmodels.api as sm
-import statsmodels.formula.api as smf
-
 model_group = smf.ols("stress ~ C(group)", data=group_scores).fit()
 anova_table = sm.stats.anova_lm(model_group, typ=1)
 print(anova_table)
@@ -151,7 +148,7 @@ f_wide = sm.stats.anova_lm(smf.ols("stress ~ C(group)", data=wide).fit(), typ=1)
 print(f"tight: {f_tight:.2f}, wide: {f_wide:.2f}")
 ```
 
-The group averages are identical in both versions, yet F is large when the scores cluster tightly around their averages and small when they spread widely. Differences of about half a point between groups are convincing when students within a group hardly differ, and unremarkable when they differ by more than two points. This is the whole logic of ANOVA, and it is why group averages should never be compared without looking at the spread within groups (Chapter 4).
+The group averages are identical in both versions, yet F is large when the scores cluster tightly around their averages and small when they spread widely. Differences of about half a point between groups are convincing when students within a group hardly differ, and unremarkable when they differ by more than two points. Group averages therefore should never be compared without looking at the spread within groups (Chapter 4).
 
 ### The student wellbeing data
 
@@ -195,17 +192,19 @@ ss_between = anova_summary.loc["C(faculty)", "sum_sq"]
 ss_total = anova_summary["sum_sq"].sum()
 eta_sq = ss_between / ss_total
 print(f"Eta squared: {eta_sq:.3f}")
+ms_within = anova_summary.loc["Residual", "mean_sq"]
+df_between = anova_summary.loc["C(faculty)", "df"]
+omega_sq = (ss_between - df_between * ms_within) / (ss_total + ms_within)
+print(f"Omega squared: {omega_sq:.3f}")
 ```
 
-Only about 3% ($\eta^2 \approx 0.027$) of the differences in stress between students have to do with their faculty; the rest is about individual student differences. By common guidelines, an $\eta^2$ of 0.01 is small, 0.06 medium, and 0.14 large [@cohen1988], so this is a real but small effect. For the research question, the answer is that faculty matters, but knowing a student's faculty says very little about how stressed that student is.
+Only about 3% ($\eta^2 \approx 0.027$) of the variation in stress lies between faculties; the rest lies within them. $\eta^2$ tends to overstate the population effect; the less biased **omega squared** ($\omega^2$) is about 0.021 here. By common guidelines, an $\eta^2$ of 0.01 is small, 0.06 medium, and 0.14 large [@cohen1988], so this is a small effect. These are observational comparisons: they do not show that a faculty *causes* stress. For the research question, the answer is that faculty matters, but knowing a student's faculty says very little about how stressed that student is.
 
 ### Post-hoc tests
 
 ANOVA says that the faculties differ, but not which ones. **Post-hoc tests** compare every pair while keeping the family-wise error rate at 5%. Tukey's Honest Significant Difference (HSD) test is the standard choice, implemented in `statsmodels`:
 
 ```{python}
-from statsmodels.stats.multicomp import pairwise_tukeyhsd
-
 tukey = pairwise_tukeyhsd(endog=study["stress"], groups=study["faculty"], alpha=0.05)
 print(tukey)
 ```
@@ -272,11 +271,17 @@ aov_2way = sm.stats.anova_lm(model_2way, typ=2)
 print(aov_2way)
 ```
 
-Study mode has a clear effect ($F \approx 11.6, p < .001$). Programme does not ($p = 0.29$), and neither does the interaction ($p = 0.36$): part-time study lowers wellbeing by about the same amount whether a student is doing a Master's or a PhD. When an interaction *is* significant, it should be interpreted before the main effects, because it means that no single "effect of study mode" describes everyone.
+Study mode has a clear effect ($F \approx 11.6, p < .001$). Programme does not ($p = 0.29$), and neither does the interaction ($p = 0.36$): there is no clear evidence that the gap between part-time and full-time students differs by programme. This is not evidence that the gap is the same [@altman1995]: the estimated gap is about 3 points for Master's and 5 for PhD students, and the data are compatible with quite different values, as the confidence intervals show. The same assumptions as for one-way ANOVA apply, and the group sizes here are unequal (from 67 to 316), so they are worth checking.
+
+```{python}
+print(model_2way.conf_int().round(2))
+```
+
+When an interaction *is* significant, it should be interpreted before the main effects, because it means that no single "effect of study mode" describes everyone.
 
 ## Linear regression
 
-ANOVA compares groups. **Regression** goes further: it models how an outcome changes with one or more **predictors**, which can be numeric or categorical. It is the workhorse of quantitative research, and ANOVA is in fact a special case of it.
+ANOVA compares groups. **Regression** goes further: it models how an outcome changes with one or more **predictors**, which can be numeric or categorical. ANOVA is a special case of it.
 
 ### The regression line
 
@@ -351,18 +356,18 @@ fit_five = smf.ols("gpa ~ sleep", data=five).fit()
 print(fit_five.params)
 ```
 
-Each extra hour of sleep goes with a GPA that is about 0.18 higher. The intercept is where the line would cross zero hours of sleep, which no one does; it is needed to place the line, but it rarely means anything on its own.
+Each extra hour of sleep goes with a GPA that is about 0.19 higher. The intercept is where the line would cross zero hours of sleep, which no one does; it is needed to place the line, but it rarely means anything on its own.
 
 ### The student wellbeing data
 
-For all 600 students, `.summary()` gives the full results:
+`.summary()` gives the full results for the students with a recorded value of sleep:
 
 ```{python}
 gpa_simple = smf.ols("gpa ~ sleep_hours", data=study).fit()
 print(gpa_simple.summary())
 ```
 
-The output contains three results that matter for the research question. The **coefficients** table gives the estimate of each coefficient, its standard error, a t statistic, and a p-value testing whether it is zero. The slope for `sleep_hours` is about 0.08: each extra hour of sleep goes with a GPA about 0.08 higher, and the p-value ($p < .001$) shows that this is not chance. **R-squared** ($R^2 = 0.064$) is the share of the variation in GPA that the model explains; here it is about 6%, so sleep explains about 6% of the differences in GPA. Sleep matters, but it is far from the whole story, as the scatter plot suggested. Finally, the scale estimate (square root of MSE) shows the typical residual distance is about 0.32 grade points.
+The output contains three results that matter for the research question. The **coefficients** table gives the estimate of each coefficient, its standard error, a t statistic, and a p-value testing whether it is zero. The slope for `sleep_hours` is about 0.08: each extra hour of sleep goes with a GPA about 0.08 higher. The p-value ($p < .001$) says that a slope this far from zero would be very unlikely if the true slope were zero and the model assumptions held. It does not give the probability that the result is due to chance, or say how large or important the effect is [@wasserstein2016]. **R-squared** ($R^2 = 0.064$) is the share of the variation in GPA that the model explains; here it is about 6%, a statistical description, not proof that sleep produces those differences. Sleep matters, but it is far from the whole story, as the scatter plot suggested. Finally, the **root mean squared error**, `np.sqrt(gpa_simple.mse_resid)`, shows that a typical residual is about 0.32 grade points (`.summary()` does not print it).
 
 ### Multiple regression
 
@@ -373,9 +378,9 @@ gpa_model = smf.ols("gpa ~ sleep_hours + study_hours + stress + support", data=s
 print(gpa_model.summary())
 ```
 
-Each coefficient now means the change in predicted GPA for a one-unit increase in that predictor, **holding the other predictors constant**. Among students with the same study hours, stress, and support, each extra hour of sleep goes with a GPA about 0.11 higher. Each extra hour of study per week adds about 0.007 points, each point of stress lowers GPA by about 0.08 points, and each point of supervisor support raises it by about 0.11 points. All four are significant ($p < .001$).
+Each coefficient now means the change in predicted GPA for a one-unit increase in that predictor, **holding the other predictors constant**. Among students with the same study hours, stress, and support, each extra hour of sleep goes with a GPA about 0.11 higher (95% CI [0.08, 0.13]). An extra weekly hour of study goes with about 0.007 more points [0.005, 0.009], a point of stress with 0.08 fewer [0.05, 0.12], and a point of supervisor support with 0.11 more [0.08, 0.14]. All four have $p < .001$. These are associations: sleep and GPA were recorded over the same semester, so poor grades could also disturb sleep.
 
-Together, the four predictors explain about 25% ($R^2 = 0.252$) of the variation in GPA. That may sound modest, but grades depend on many things no survey measures, from ability to luck on exam day. In social and educational research, models that explain a quarter of the variation are common and useful. The **adjusted R-squared** ($0.247$) is slightly lower, because it corrects for the number of predictors: adding any predictor, even a useless one, raises R-squared a little, but only a useful one raises the adjusted version.
+Together, the four predictors explain about 25% ($R^2 = 0.252$) of the variation in GPA. That may sound modest, but grades depend on many things no survey measures, from ability to luck on exam day. In social and educational research, models that explain a quarter of the variation are common and useful. The **adjusted R-squared** ($0.247$) is slightly lower, because it corrects for the number of predictors: adding any predictor never lowers R-squared, while the adjusted version rises only if the new predictor's $|t|$ is above 1, a low bar that does not by itself show the predictor is useful.
 
 The output shows $N = 587$ (from the 600 original students, 13 had missing values in at least one variable). `statsmodels` automatically drops missing observations from the regression. The number of students each model is based on should always be reported in your thesis.
 
@@ -388,7 +393,7 @@ gpa_gender = smf.ols("gpa ~ sleep_hours + study_hours + stress + support + C(gen
 print(gpa_gender.summary().tables[1])
 ```
 
-Python turns a categorical predictor into a comparison with a **reference category**, by default the first in alphabetical order: here `Female`. The coefficient `C(gender)[T.Male]` is the difference between men and women, holding everything else constant. It is tiny ($0.014$) and far from significant ($p = 0.56$): there is no evidence that gender affects GPA. That is a finding too, and worth reporting.
+Python turns a categorical predictor into a comparison with a **reference category**, by default the first in alphabetical order: here `Female`. The coefficient `C(gender)[T.Male]` is the difference between men and women, holding everything else constant. It is small ($0.014$, 95% CI [$-0.03$, $0.06$]) and not significant ($p = 0.56$). The interval rules out large average differences in this model, which is more informative than the p-value alone.
 
 For a variable with more categories, such as faculty, `C(faculty)` compares each category with the reference. A different reference category can be chosen explicitly using `Treatment`:
 
@@ -417,7 +422,7 @@ flowchart LR
   end
 ```
 
-Regression can tell the two apart, by comparing students who sleep the same amount. Caffeine alone comes first:
+A third explanation produces the same numbers: caffeine shortens sleep, and short sleep lowers grades. Sleep would then be a **mediator**, not a confounder, and caffeine *would* matter. Regression cannot choose between a confounder and a mediator; that needs knowledge of which comes first. What regression can do is compare students who sleep the same amount. Caffeine alone comes first:
 
 ```{python}
 fit_caf1 = smf.ols("gpa ~ caffeine_mg", data=study).fit()
@@ -431,14 +436,14 @@ fit_caf2 = smf.ols("gpa ~ caffeine_mg + sleep_hours", data=study).fit()
 print(fit_caf2.summary().tables[1])
 ```
 
-Once sleep is held constant, caffeine's coefficient shrinks from $-0.0004$ to almost zero ($-0.00008$) and is no longer significant ($p = 0.51$), while sleep stays strongly significant ($p < .001$). Among students who sleep the same amount, caffeine makes no difference to grades. Caffeine looked harmful only because heavy caffeine users sleep less: sleep was a **confounder**, and the data supports the second explanation.
+Once sleep is held constant, caffeine's coefficient shrinks from $-0.0004$ to almost zero ($-0.00008$) and is no longer significant ($p = 0.51$), while sleep stays strongly significant ($p < .001$). The 95% interval per 100 mg runs from about $-0.03$ to $0.02$ GPA points, so a small association either way is still possible. The result fits sleep being a **confounder**, but it fits the mediator explanation equally well, in which case adjusting for sleep removes part of caffeine's real effect.
 
 The general rule is that a confounder is a common cause of the predictor and the outcome. Adjusting for it in a regression compares like with like, students who are the same on the confounder, and removes the misleading part of the association.
 
 ::: {.callout-important}
 ## Regression adjusts only for what you include
 
-Regression can remove the effect of a confounder only if you measured it and put it in the model. It cannot adjust for anything you did not measure. That is why, outside a randomised experiment like the workshop, regression shows associations *adjusted for* the variables in the model, not proof of cause.
+Regression can adjust for a confounder only if you measured it well and modelled its relationship correctly. It cannot adjust for anything you did not measure. That is why, outside a randomised experiment like the workshop, regression shows associations *adjusted for* the variables in the model, not proof of cause.
 :::
 
 ### Curved relationships
@@ -454,6 +459,17 @@ print(gpa_curve.summary().tables[1])
 #| include: false
 bc = gpa_curve.params
 peak_hours = -bc["study_hours"] / (2 * bc["np.power(study_hours, 2)"])
+```
+
+```{python}
+rng = np.random.default_rng(1)
+pairs = study.dropna(subset=["study_hours", "gpa"])
+peaks = []
+for _ in range(2000):
+    sample = pairs.iloc[rng.integers(0, len(pairs), len(pairs))]
+    b2, b1, _ = np.polyfit(sample["study_hours"], sample["gpa"], 2)
+    peaks.append(-b1 / (2 * b2))
+print(np.percentile(peaks, [2.5, 97.5]).round(1))
 ```
 
 In the formula, `np.power(study_hours, 2)` calculates the squared term. The squared term is negative and significant: the line bends downwards. @fig-curve shows the shape.
@@ -480,7 +496,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-The first hours of study make a real difference; the curve then flattens, and reaches its highest point at about `{python} f"{peak_hours:.0f}"` hours a week, beyond which more study brings nothing extra. Economists call this **diminishing returns**, and it is worth knowing for any student tempted to study all night instead of sleeping.
+The fitted curve rises, flattens, and reaches its highest point at about `{python} f"{peak_hours:.0f}"` hours a week (bootstrap 95% interval roughly 29 to 36). A quadratic must turn downwards after its peak, so the downward part is partly a result of the chosen shape, and it should not be read as proof that extra study harms grades. This pattern is called **diminishing returns**.
 
 ### Interactions
 
@@ -502,9 +518,17 @@ ratio = slope_phd / slope_masters
 
 For Master's students (the reference category), each point of support goes with a GPA about `{python} f"{slope_masters:.2f}"` higher. The interaction coefficient says that for PhD students the effect is larger, making it about `{python} f"{slope_phd:.2f}"`. Supervisor support matters about `{python} f"{ratio:.1f}"` times as much for PhD students, which makes sense: a PhD depends more heavily on the supervisor.
 
+The curve also matters for the multiple regression above, which treated study hours as a straight line. Adding the squared term there raises R-squared from about 0.25 to 0.28:
+
+```{python}
+gpa_model_curve = smf.ols("gpa ~ sleep_hours + study_hours + np.power(study_hours, 2) + stress + support", data=study).fit()
+print(gpa_model_curve.summary().tables[1])
+print(f"R-squared: {gpa_model_curve.rsquared:.3f}")
+```
+
 ### Model diagnostics
 
-Linear regression assumes that the relationship is linear (or modelled as curved, as above), that the residuals have similar spread everywhere (homoscedasticity), and that they are roughly normal. Violations show up as patterns in a plot of the residuals against the fitted values. It helps to know what those patterns look like before judging a real model, and simulated data can show them:
+Linear regression assumes that the observations are independent, that the relationship is linear (or modelled as curved, as above), that the residuals have similar spread everywhere (homoscedasticity), and, for small samples, that they are roughly normal. Violations show up as patterns in a plot of the residuals against the fitted values. It helps to know what those patterns look like before judging a real model, and simulated data can show them:
 
 ```{python}
 #| label: fig-violations
@@ -560,7 +584,18 @@ plt.tight_layout()
 plt.show()
 ```
 
-The left plot resembles the first simulated panel: a shapeless band around zero, with no curve and no funnel. In the right plot, the residuals follow the diagonal line, so they are close to normal. Both look good for the GPA model. Points far off the line in either plot would point to unusual cases worth looking at.
+The left plot resembles the first simulated panel: a shapeless band around zero, with no curve and no funnel. In the right plot, the residuals follow the diagonal line, so they are close to normal. Neither plot shows a problem. That does not make the model correct: the missed curve in study hours does not stand out against fitted values, so residuals should also be plotted against each predictor.
+
+Independence cannot be judged from these plots. Students share supervisors, and students of the same supervisor may be alike. **Cluster-robust standard errors** allow for this:
+
+```{python}
+used = study.loc[gpa_model.model.data.row_labels]
+clustered = smf.ols(gpa_model.model.formula, data=used).fit(
+    cov_type="cluster", cov_kwds={"groups": used["supervisor_id"]})
+print(pd.DataFrame({"usual SE": gpa_model.bse, "clustered SE": clustered.bse}).round(4))
+```
+
+The standard error for stress grows by about 30%, although the conclusions do not change. Chapter 10 treats this structure directly.
 
 ### Reporting a regression
 
@@ -582,7 +617,7 @@ sleep_ci = gpa_model.conf_int().loc["sleep_hours"]
 ::: {.callout-tip}
 ## Writing it up
 
-A multiple regression of first-semester GPA on sleep, study hours, stress, and supervisor support explained `{python} f"{100 * r2:.0f}"`% of the variance in GPA, *F*(`{python} f"{df_model}"`, `{python} f"{df_resid}"`) = `{python} f"{f_stat:.2f}"`, *p* < .001, *N* = `{python} f"{n_obs}"`. Holding the other predictors constant, each additional hour of sleep was associated with a GPA `{python} f"{sleep_b:.2f}"` points higher (95% CI [`{python} f"{sleep_ci[0]:.2f}"`, `{python} f"{sleep_ci[1]:.2f}"`]). The hypothesis that more sleep goes with a higher GPA (Chapter 5) was therefore supported: the null hypothesis of a zero sleep coefficient was rejected.
+A multiple regression of first-semester GPA on sleep, study hours, stress, and supervisor support explained `{python} f"{100 * r2:.0f}"`% of the variance in GPA, *F*(`{python} f"{df_model}"`, `{python} f"{df_resid}"`) = `{python} f"{f_stat:.2f}"`, *p* < .001, *N* = `{python} f"{n_obs}"`. Holding the other predictors constant, each additional hour of sleep was associated with a GPA `{python} f"{sleep_b:.2f}"` points higher (95% CI [`{python} f"{sleep_ci[0]:.2f}"`, `{python} f"{sleep_ci[1]:.2f}"`]). Study hours and supervisor support were also positively associated with GPA, and stress negatively. The design is observational, so these are not causal effects.
 :::
 
 ## Logistic regression
@@ -608,7 +643,7 @@ print(f"No job odds:    {odds_none:.2f}")
 print(f"Odds ratio:     {odds_ratio:.2f}")
 ```
 
-Among students with a full-time job, 19 have considered dropping out and 57 have not, which gives odds of about 0.33. Among students without a job, the odds are 0.15. The **odds ratio** compares the two: students with a full-time job have about 2.2 times the odds of considering dropout. An odds ratio of 1 means no difference, above 1 means higher odds, and below 1 means lower odds.
+Among students with a full-time job, `{python} f"{jobs.loc['Full-time job', 'Yes']}"` have considered dropping out and `{python} f"{jobs.loc['Full-time job', 'No']}"` have not, which gives odds of about `{python} f"{odds_full:.2f}"`. Among students without a job, the odds are `{python} f"{odds_none:.2f}"`. The **odds ratio** compares the two: students with a full-time job have about `{python} f"{odds_ratio:.1f}"` times the odds of considering dropout. An odds ratio of 1 means no difference, above 1 means higher odds, and below 1 means lower odds.
 
 ### A model for dropout
 
@@ -637,7 +672,23 @@ print(odds_table)
 
 Holding the other predictors constant, each extra point of **stress** multiplies the odds of considering dropout by about 3.6 (OR = 3.60, 95% CI [2.25, 5.77]), and each extra point of **financial worry** by about 1.6 (OR = 1.57, 95% CI [1.24, 2.00]). Each extra point of **supervisor support** multiplies them by about 0.33 (95% CI [0.22, 0.49]), which cuts them by about 67%. The hypothesis stated in Chapter 5, that higher stress raises the odds of considering dropout, is strongly supported: the confidence interval for stress lies entirely above 1.
 
-Something interesting has happened to **employment**. In Chapter 7, and in the unadjusted odds ratio above, students with full-time jobs had about twice the odds of considering dropping out. In this model, the confidence interval for employment includes 1 (comparing None vs Full-time, OR = 0.55, 95% CI [0.24, 1.31]; Part-time vs Full-time, OR = 0.58, 95% CI [0.24, 1.42]): once stress and financial worry are taken into account, having a job adds little on its own. The likely explanation is that a full-time job matters *because* of the stress and money pressure that come with it. This is the kind of insight multiple regression makes possible.
+**Employment** needs care. Using the same students as the model, and students without a job as the reference, the full-time odds ratio can be compared before and after adjustment:
+
+```{python}
+used_logit = study.loc[dropout_model.model.data.row_labels]
+job = "C(employment, Treatment('None'))"
+for label, formula in [("unadjusted", f"dropout ~ {job}"),
+                       ("adjusted", f"dropout ~ stress + support + financial_worry + {job} + C(study_mode)")]:
+    m = smf.logit(formula, data=used_logit).fit(disp=False)
+    term = f"{job}[T.Full-time job]"
+    low, high = np.exp(m.conf_int().loc[term])
+    print(f"{label:>10}: OR = {np.exp(m.params[term]):.2f}, 95% CI [{low:.2f}, {high:.2f}]")
+print(study.groupby("employment")[["stress", "financial_worry"]].mean().round(2))
+```
+
+The odds ratio moves only from about 2.0 to 1.8. What changes most is the uncertainty: the adjusted interval is wide and includes both 1 and values above 4. So the model does not show that a job "adds little". Nor do the data support money pressure as the route: full-time workers report *less* financial worry than students without a job. Testing whether stress carries part of the association would need a mediation analysis and a defensible time order.
+
+Each coefficient in this table answers a different question, adjusted for a different set of causes, so they should not all be read as comparable "effects" [@westreich2013]. The model also uses `{python} f"{int(dropout_model.nobs)}"` of the 600 students, with `{python} f"{int(used_logit['dropout'].sum())}"` "yes" answers. Logistic regression assumes independent observations and a straight-line relationship between each numeric predictor and the log-odds, and these need checking as much as the linear model's assumptions do.
 
 ### Predicted probabilities
 
@@ -654,9 +705,10 @@ examples = pd.DataFrame({
 predicted_probs = dropout_model.predict(examples)
 for i, prob in enumerate(predicted_probs, 1):
     print(f"Student {i}: {prob * 100:.1f}% chance of considering dropout")
+print(dropout_model.get_prediction(examples).summary_frame().round(3))
 ```
 
-A student with low stress and good support has about a 1% chance of considering dropout; a stressed student with little support, about a 42% chance. For a thesis's recommendations, that contrast is more persuasive than any coefficient.
+A student with low stress and good support has a predicted probability of about 1% (95% CI about 0.5% to 3%); a stressed student with little support, about 42% (30% to 54%). For a thesis's recommendations, that contrast is more persuasive than any coefficient.
 
 Whether the model can *predict* who will consider dropping out, and how that should be tested fairly, is a different question, about prediction rather than explanation. It is the subject of Chapters 11 and 12.
 
@@ -671,7 +723,7 @@ print(tree_model.summary().tables[1])
 print(f"R-squared: {tree_model.rsquared:.3f}")
 ```
 
-Girth and height together explain about `{python} f"{100 * tree_model.rsquared:.0f}"`% of the variation in timber volume. Physical measurements are often far more predictable than human behaviour: compare this with the `{python} f"{100 * r2:.0f}"`% of the student GPA model.
+Girth and height together explain about `{python} f"{100 * tree_model.rsquared:.0f}"`% of the variation in timber volume. Physical measurements are often far more predictable than human behaviour (though R-squared values for different outcomes are only a rough comparison): compare this with the `{python} f"{100 * r2:.0f}"`% of the student GPA model.
 :::
 
 ## Common misconceptions
