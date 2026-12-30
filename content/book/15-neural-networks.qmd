@@ -215,7 +215,7 @@ Two consequences follow. First, because training starts from random weights, two
 
 ## A neural network for the dropout question
 
-The outcome in this example is whether a student reports considering dropout. It is not the same as observing whether the student actually leaves the programme later. A student may consider leaving but stay, or may leave without having reported that intention. The model should therefore be described as predicting reported consideration of dropout, not confirmed future withdrawal. The analysis also assumes that each row represents a different student and that observations are independent. The chapter should make this assumption clear, because having the same student in both the training and test sets could make performance look better than it really is.
+The outcome in this example is whether a student reports considering dropout. This is different from predicting whether the student will actually leave the programme. A student may think about leaving but stay, or may leave without having reported that intention. Therefore, the model predicts students' reported thoughts of dropping out, not their confirmed future withdrawal. The analysis also assumes that each row represents a different student and that the observations are independent. The chapter should explain this assumption more clearly, because the same student appearing in both the training and test sets could make the model's performance look better than it really is.
 
 The data, split, pipeline, and folds are those of Chapters 11 and 12. Neural networks need normalised inputs, like the penalised regressions of Chapter 13, and the preprocessing pipeline provides them.
 
@@ -364,7 +364,7 @@ log_cv_scores = cross_val_score(log_pipe, X_train, y_train, cv=dropout_folds, sc
 print(f"Logistic regression CV ROC AUC: {log_cv_scores.mean():.3f}")
 ```
 
-The network's mean cross-validation AUC is 0.835, compared with 0.806 for logistic regression. These observed scores are close, but they do not by themselves show that the network has a reliable advantage. The final test on the held-out students provides another comparison:
+The neural network's mean cross-validation AUC is 0.835, while logistic regression has a mean cross-validation AUC of 0.806. However, the final test on the held-out students gives a different comparison:
 
 ```{python}
 best_net = grid.best_estimator_
@@ -377,17 +377,17 @@ print(f"Test ROC AUC (Tuned Neural Network): {best_net_test_auc:.3f}")
 print(f"Test ROC AUC (Logistic Regression):   {log_test_auc:.3f}")
 ```
 
-The neural network's test AUC is 0.826, compared with 0.843 for logistic regression on the same test students (Chapter 11). Logistic regression therefore scored slightly higher on this test sample. However, the test set contains only 150 students, including 29 who reported considering dropout, and the chapter does not provide confidence intervals or a statistical comparison of the paired AUC scores. It is therefore too strong to say that the difference is due to chance, that the models are equivalent, or that neural networks are generally worse. The results show only that this neural network did not achieve a higher test AUC in this particular comparison.
+The test AUC of the neural network is 0.826, while logistic regression has a test AUC of 0.843. The difference between them is 0.017 in favour of logistic regression. This does not mean that neural networks will always perform worse, and it does not prove that the two models are equivalent. It only shows that the neural network did not achieve a higher AUC on this test sample and under these settings. The test set contains 150 students, including 29 who reported considering dropout. The chapter does not provide confidence intervals or a statistical comparison of the AUC difference, so we cannot be certain how reliable this difference is.
 
-ROC AUC measures how well a model ranks positive cases above negative cases across different thresholds. It does not select a decision threshold or show whether predicted probabilities are well calibrated. If predictions are used to guide student support, the chapter could also report measures such as sensitivity, specificity, precision, and a confusion matrix, and explain the possible consequences of false positives and false negatives.
+ROC AUC shows how well the model separates positive and negative cases across different thresholds. However, it does not choose the best threshold or show how well the predicted probabilities match the actual outcomes. If the model is used to make decisions, other measures such as accuracy, precision, F1-score, recall, and specificity should also be considered. These measures help explain the model's performance and the mistakes it makes, including false negatives. The cost of these mistakes is also important, so the evaluation measures should match the purpose of the model.
 
-The results do not establish a clear predictive advantage for the neural network. Given its additional complexity and lower interpretability, logistic regression is a reasonable choice for this dataset. The conclusion should remain limited to this dataset and modelling procedure.
+Therefore, since logistic regression is simpler and easier to understand, it would be reasonable to choose it for this dataset. This conclusion applies to the dataset and the settings used in this example; it does not mean that neural networks are always worse.
 
 The neural network also has costs. Even the tuned network has dozens of weights, which are harder to interpret than logistic regression coefficients. Its results may depend on the random starting weights, so repeating the fit with different seeds would help assess stability. It also needed careful tuning to avoid overfitting. Logistic regression is kept, and the thesis reports that a neural network was tried and did not improve on it, which is itself a useful finding.
 
 ## When neural networks are worth using
 
-The choice of model should start with the research question and the data, not with the popularity of an algorithm. A small table with a few hundred observations may not contain enough information to estimate a large number of network weights reliably. A simpler regression model is an important baseline. A neural network is more attractive when there is enough data, the relationships may be non-linear, or the inputs are complex data such as images, sound, and text.
+The researcher should first define the research question and decide what outcome needs to be predicted. The next question is whether the dataset is large and complex enough to use a neural network. With only a few hundred observations, a simpler regression model may be more suitable and reliable. Neural networks are more useful when there is enough data, when relationships may be non-linear, or when the data are complex, such as images, audio, and text.
 
 Neural networks are not magic, but they are not overrated either; they are powerful in particular situations. They excel with **unstructured data**, such as images, sound, and text, where the raw inputs (pixels, sound samples, words) mean little on their own and the useful features must be learned from them; here they outperform every other method by a wide margin. They need **very large datasets**, with many thousands or millions of cases, to fit models with thousands of weights reliably. And they can capture **complex, non-linear relationships** that simpler models miss, as the "In your field" box below shows.
 
