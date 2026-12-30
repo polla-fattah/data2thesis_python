@@ -251,7 +251,7 @@ shuffled_gaps = np.array(shuffled_gaps)
 ```{python}
 #| label: fig-permutation
 #| fig-cap: "The null distribution from 5,000 random permutations of the workshop labels, with the observed difference marked in red. Not a single shuffle produced a difference as large as observed."
-#| fig-alt: "Histogram of 5,000 shuffled differences centred on zero, ranging between -3 and +3. A red vertical line marks the observed difference of +5.1 points far to the right."
+#| fig-alt: "Histogram of 5,000 shuffled differences centred on zero, ranging between -3 and +3. A red vertical line marks the observed mean difference of +5.25 points on the right side of the distribution."
 #| fig-width: 7
 #| fig-height: 3.6
 fig, ax = plt.subplots(figsize=(7, 3.6))
@@ -267,14 +267,15 @@ plt.tight_layout()
 plt.show()
 ```
 
-Under chance alone, differences rarely exceed $\pm 3.0$ points. The observed gap of $+5.1$ points lies entirely outside the null distribution. The proportion of permutations producing a difference at least as extreme as observed is the empirical **$p$-value**:
+The observed mean difference of $+5.25$ points exceeds all absolute differences obtained from the 5,000 random permutations. The two-sided empirical **$p$-value** is estimated using the number of permutations producing differences at least as extreme as the observed difference, with a correction to account for the observed arrangement:
 
 ```{python}
-perm_p_value = (np.abs(shuffled_gaps) >= np.abs(observed_gap)).mean()
+extreme_count = np.sum(np.abs(shuffled_gaps) >= np.abs(observed_gap))
+perm_p_value = (extreme_count + 1) / (len(shuffled_gaps) + 1)
 print(f"Permutation p-value: {perm_p_value}")
 ```
 
-Not one of the 5,000 permutations matched or exceeded the observed gap ($p < .001$). Chance is a completely implausible explanation, and we reject the null hypothesis.
+None of the 5,000 random permutations produced a difference as extreme as the observed one. Applying the corrected formula gives an estimated $p$-value of approximately 0.0002. This provides strong evidence against the null hypothesis, assuming that the group labels are exchangeable under the null.
 
 Now contrast this with a comparison where no difference is expected: GPA by gender in semester 1.
 
@@ -293,15 +294,16 @@ for _ in range(5000):
     shuffled_gpa_gaps.append(gap)
 
 shuffled_gpa_gaps = np.array(shuffled_gpa_gaps)
-perm_p_gpa = (np.abs(shuffled_gpa_gaps) >= np.abs(observed_gpa_gap)).mean()
+extreme_gpa = np.sum(np.abs(shuffled_gpa_gaps) >= np.abs(observed_gpa_gap))
+perm_p_gpa = (extreme_gpa + 1) / (len(shuffled_gpa_gaps) + 1)
 
 print(f"Observed GPA Gap:     {observed_gpa_gap:.3f}")
 print(f"Permutation p-value:  {perm_p_gpa:.3f}")
 ```
 
-The difference between female and male GPAs is only `{python} f"{abs(observed_gpa_gap):.3f}"` grade points, and over half the permutations yield a gap at least that large ($p \approx 0.53$). This difference is indistinguishable from random noise: we fail to reject $H_0$.
+The observed difference in mean GPA between female and male students is approximately 0.013 grade points. The permutation test yields a $p$-value of approximately 0.63. At the 5% significance level, there is insufficient evidence to reject the null hypothesis. This does not establish that the population means are equal.
 
-This **permutation test** contains the entire logic of statistical inference. Formal statistical tests differ only in using mathematical distributions ($t$, $F$, $\chi^2$) to derive the null distribution analytically.
+Permutation tests estimate the null distribution by rearranging observations under the assumption of exchangeability. Analytical tests use theoretical reference distributions based on their respective statistical assumptions.
 
 ### The p-value
 
@@ -441,7 +443,7 @@ print(f"p-value:     {sleep_test.pvalue:.2e}")
 print(f"95% CI:      [{ci.low:.2f}, {ci.high:.2f}] hours")
 ```
 
-Graduate students sleep an average of `{python} f"{sleep_mean:.2f}"` hours per night, which is significantly below the 7-hour threshold ($t(595) = -11.96, p < .001$). The 95% confidence interval shows that students sleep between 24 and 38 minutes less than recommended each night.
+Graduate students reported an average of 6.48 hours of sleep per night, significantly below the 7-hour benchmark ($t(593) = -12.18$, $p < .001$). The 95% confidence interval for the population mean suggests an average sleep deficit of approximately 26 to 36 minutes per night.
 
 ## The two-sample t-test (Welch's t-test)
 
@@ -464,7 +466,7 @@ print(f"95% CI diff:[{ci_diff.low:.2f}, {ci_diff.high:.2f}]")
 
 ```{python}
 #| label: fig-workshop
-#| fig-cap: "Wellbeing at the end of semester 2 by workshop invitation. The invited group shows an upward shift of 5.1 points."
+#| fig-cap: "Wellbeing at the end of semester 2 by workshop invitation. The invited group has a mean wellbeing score 5.25 points higher than the non-invited group."
 #| fig-alt: "Box plot of semester 2 wellbeing comparing invited and control students."
 #| fig-width: 6
 #| fig-height: 4
@@ -482,16 +484,23 @@ plt.show()
 Significance tells us whether an effect is distinguishable from zero; **Cohen's $d$** quantifies how large the difference is in units of standard deviations:
 
 $$
-d = \frac{\bar{x}_1 - \bar{x}_2}{s_{\text{pooled}}}, \quad s_{\text{pooled}} = \sqrt{\frac{s_1^2 + s_2^2}{2}}
+d = \frac{\bar{x}_1 - \bar{x}_2}{s_{\text{pooled}}}, \quad s_{\text{pooled}} = \sqrt{\frac{(n_1-1)s_1^2 + (n_2-1)s_2^2}{n_1+n_2-2}}
 $$
 
 ```{python}
-s_pooled = np.sqrt((inv_wb.var(ddof=1) + ctrl_wb.var(ddof=1)) / 2)
+n_inv = len(inv_wb)
+n_ctrl = len(ctrl_wb)
+
+s_pooled = np.sqrt(
+    ((n_inv - 1) * inv_wb.var(ddof=1) +
+     (n_ctrl - 1) * ctrl_wb.var(ddof=1)) /
+    (n_inv + n_ctrl - 2)
+)
 cohens_d = (inv_wb.mean() - ctrl_wb.mean()) / s_pooled
 print(f"Cohen's d: {cohens_d:.2f}")
 ```
 
-Cohen (1988) defines effect sizes of $0.20$ as small, $0.50$ as medium, and $0.80$ as large. At $d = 0.46$, the workshop produced a solid small-to-medium effect.
+Cohen (1988) suggested conventional benchmarks of 0.20, 0.50 and 0.80 for small, medium and large effects, respectively. The observed effect size ($d = 0.45$) indicates a small-to-medium difference between the invited and non-invited groups. Its practical significance should be evaluated within the context of the wellbeing scale.
 
 ## The paired t-test
 
@@ -516,13 +525,13 @@ print(f"p-value:     {paired_test.pvalue:.2e}")
 print(f"95% CI:      [{paired_ci.low:.2f}, {paired_ci.high:.2f}]")
 ```
 
-Invited students gained `{python} f"{np.mean(invited_students[2] - invited_students[1]):.2f}"` points on average between semesters 1 and 2 ($t(299) = 11.23, p < .001$).
+Invited students showed a mean increase of 4.82 wellbeing points between semesters 1 and 2 ($t(299) = 10.94$, $p < .001$). However, this within-group comparison alone cannot establish whether the workshop caused the improvement.
 
 ## Assumptions of the t-test
 
 The validity of a $t$-test rests on three assumptions:
 1. **Independence**: Observations are independent across participants.
-2. **Normality**: Data within each group is approximately normal. By the CLT, this assumption is robust in sample sizes $N \ge 30$.
+2. **Normality**: For independent samples, assess the distribution within each group. For paired samples, assess the distribution of the differences. Larger samples can reduce sensitivity to non-normality, but a sample size of 30 does not guarantee reliable results when severe skewness or extreme outliers are present.
 3. **Homogeneity of Variance**: Equal spread across groups (bypassed entirely by using Welch's test, `equal_var=False`).
 
 ### The trap of formal normality tests
@@ -534,7 +543,7 @@ sw_stat, sw_p = stats.shapiro(first_sem["sleep_hours"].dropna())
 print(f"Shapiro-Wilk W: {sw_stat:.4f}, p-value: {sw_p:.4e}")
 ```
 
-Shapiro-Wilk rejects normality ($p < .001$), yet Chapter 6 proved that sleep hours follow the 68-95-99.7 rule and lie directly on the Q-Q line. In large samples ($N = 600$), formal goodness-of-fit tests flag minuscule, practically harmless departures. Visual inspection via Q-Q plots is far superior to formal $p$-values for judging normality.
+The Shapiro-Wilk test rejects normality at the 5% significance level ($W = 0.9929$, $p = 0.0065$, $n = 594$). However, large samples can make this test sensitive to minor departures from normality. Q-Q plots should also be examined to identify skewness, extreme observations and departures in the tails. The practical importance of these deviations depends on the statistical method being applied.
 
 ## Non-parametric tests
 
@@ -591,7 +600,7 @@ print("\nExpected Frequencies (all must be >= 5):")
 print(np.round(chi2_res.expected_freq, 1))
 ```
 
-Employment is significantly associated with dropout considerations ($\chi^2(2) = 11.23, p = .0036$). All expected cell counts exceed 5, confirming test validity.
+Employment status is significantly associated with dropout considerations ($\chi^2(2) = 10.89$, $p = .0043$). All expected cell counts exceed five, supporting the use of the chi-square approximation. However, the independence of observations must also be established through the study design.
 
 We quantify categorical association using **Cramér's $V$**:
 
@@ -634,13 +643,13 @@ Every empirical result in a thesis results chapter must report:
 ## Model Thesis Write-Ups
 
 **One-Sample $t$-test:**
-> Graduate students slept significantly fewer hours than the clinically recommended 7 hours per night ($M = 6.48$, $SD = 1.07$, 95% CI $[6.40, 6.57]$), $t(595) = -11.96$, $p < .001$, representing an average deficit of 31 minutes per night.
+> Graduate students slept significantly fewer hours than the recommended 7 hours per night ($M = 6.48$, $SD = 1.03$, 95% CI $[6.40, 6.57]$), $t(593) = -12.18$, $p < .001$, representing an average deficit of approximately 31 minutes per night.
 
 **Two-Sample Welch's $t$-test:**
-> Students invited to the wellbeing workshop reported significantly higher wellbeing at the conclusion of semester 2 ($M = 58.74$, $SD = 10.96$) than non-invited peers ($M = 53.64$, $SD = 11.08$), mean difference = $5.10$ points, 95% CI $[3.33, 6.87]$, $t(597.9) = 5.63$, $p < .001$, $d = 0.46$. A 5,000-resample permutation test yielded identical conclusions ($p < .001$). The null hypothesis of no intervention effect was rejected.
+> Students invited to the wellbeing workshop reported higher wellbeing in semester 2 ($M = 65.47$, $SD = 11.92$) than non-invited students ($M = 60.22$, $SD = 11.59$). The mean difference was $5.25$ points, 95% CI $[3.36, 7.14]$, $t(597.52) = 5.47$, $p < .001$, $d = 0.45$. The permutation test also provided evidence against the null hypothesis ($p < .001$). These results concern workshop invitation rather than actual attendance.
 
 **Chi-Square Test of Independence:**
-> Considerations of programme withdrawal were significantly associated with employment status, $\chi^2(2) = 11.23$, $p = .004$, Cramér's $V = 0.14$. Specifically, 25.0% of students employed full-time considered dropping out, compared to only 12.5% of students without external employment.
+> Considerations of programme withdrawal were significantly associated with employment status, $\chi^2(2) = 10.89$, $p = .0043$, Cramér's $V = 0.13$. Among full-time employees, 25.77% considered withdrawing, compared with 13.68% of students without external employment. This association does not establish a causal relationship between employment and withdrawal intentions.
 :::
 
 ::: {.callout-note icon="false"}
