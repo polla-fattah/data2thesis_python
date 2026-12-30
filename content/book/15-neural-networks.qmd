@@ -22,7 +22,7 @@ plt.rcParams.update({
 })
 ```
 
-**Neural networks** are the method behind most of what is called artificial intelligence today: image recognition, speech recognition, translation, and the large language models of Chapter 18. Their reputation leads many researchers to assume that a neural network must predict better than a traditional model on any data. The assumption deserves to be tested rather than accepted, and testing it requires understanding what a neural network is. The answer is less mysterious than the reputation suggests: a neural network is built from units that each perform a logistic regression, and it learns by repeatedly adjusting its weights to reduce its errors.
+**Neural networks** are the method behind most of what is called artificial intelligence today: image recognition, speech recognition, translation, and the large language models of Chapter 18. However, their complexity should be justified only when they give clearly better and reliable predictions on new data.
 
 This chapter builds a neural network from a single "neuron", shows by hand what training does, fits a network to the dropout data with the same scikit-learn workflow as Chapters 11 and 12, and compares it fairly with the simpler models. It ends with deep learning: what it is, when it helps, and where to learn more. In the story, a member of Elaf's research group asks why she does not simply use AI, since a neural network would surely do better than logistic regression, and her supervisor suggests that she find out, carefully.
 
@@ -170,7 +170,7 @@ b1 = b1 - learning_rate * gradient_b1
 print(f"b0: {b0:.3f}, b1: {b1:.3f}, loss: {log_loss(b0, b1):.3f}")
 ```
 
-After one step, the stress weight has become positive and the loss has fallen from 0.693 to 0.671. Training is nothing more than this step, repeated. The loop below repeats it 2,000 times and records the loss:
+After one step, the stress weight has become positive and the loss has fallen from 0.693 to 0.616. Training is nothing more than this step, repeated. The loop below repeats it 2,000 times and records the loss:
 
 ```{python}
 from sklearn.linear_model import LogisticRegression
@@ -215,7 +215,9 @@ Two consequences follow. First, because training starts from random weights, two
 
 ## A neural network for the dropout question
 
-The data, split, pipeline, and folds are those of Chapters 11 and 12. Neural networks need normalised inputs, like the penalised regressions of Chapter 13, and the preprocessing pipeline provides them.
+The data, split, pipeline, and folds are those of Chapters 11 and 12. Neural networks need normalised inputs, like the penalised regressions of Chapter 13, and the preprocessing pipeline provides them. Scaling is especially important because MLPs are sensitive to data that has not been scaled. Fitting the preprocessing inside the pipeline means the transformations are learned from the training portion of each cross-validation fold, which helps reduce data leakage from the validation folds.
+
+Before modelling, it is important to be clear about what is predicted. The model predicts whether students *report that they are considering* dropping out, not whether they will certainly drop out; a student who is considering it might not actually leave. The split and cross-validation also assume that the rows can be treated as independent, with one row per student: if the same student appeared in both the training and test sets, the estimate would be inaccurate. The random test set checks performance on new data collected in the same way. It does not show that the model will do well at another university or for later groups of students, which should be tested with data from those groups.
 
 ```{python}
 from sklearn.model_selection import train_test_split, StratifiedKFold
@@ -289,7 +291,7 @@ print(f"Training ROC AUC: {train_auc:.2f}")
 print(f"Test ROC AUC:     {test_auc:.2f}")
 ```
 
-A perfect AUC of 1.00 on the training data, and 0.78 on new students: the same overfitting as the one-nearest-neighbour model of Chapter 11. The network has roughly 500 weights and only 449 training students, so it has more than enough freedom to memorise every one of them.
+A training AUC of 1.00 against 0.78 on new students shows that the network has memorised the training data: it has roughly 500 weights and only 449 training students. A model should not be judged by its training results alone; it must be tested on data it has not seen.
 
 ### Tuning size and weight decay
 
@@ -346,13 +348,31 @@ print("Best parameters:", grid.best_params_)
 print(f"Best cross-validated ROC AUC: {grid.best_score_:.3f}")
 ```
 
+### How stable is the result?
+
+The average score alone does not show how stable the model is. MLP training can give different results from different initial weights, so it is worth checking the variation across folds and seeds to see whether the results are reliable and consistent. It is also important to see whether training converged: `max_iter` is only the limit, while `n_iter_` shows how many iterations were actually used.
+
+```{python}
+from sklearn.base import clone
+from sklearn.model_selection import cross_val_score
+
+fold_scores = cv_results.loc[grid.best_index_, [f'split{i}_test_score' for i in range(10)]].astype(float)
+seed_scores = [
+    cross_val_score(clone(grid.best_estimator_).set_params(mlp__random_state=seed),
+                    X_train, y_train, cv=dropout_folds, scoring='roc_auc').mean()
+    for seed in range(5)
+]
+
+print(f"Standard deviation across folds: {fold_scores.std():.3f}")
+print(f"Mean AUC over 5 seeds: {min(seed_scores):.3f} to {max(seed_scores):.3f}")
+print(f"Iterations used: {grid.best_estimator_['mlp'].n_iter_} of 500")
+```
+
 ### A fair comparison
 
 The best network has a cross-validated AUC of 0.835. For comparison, logistic regression on the exact same folds:
 
 ```{python}
-from sklearn.model_selection import cross_val_score
-
 log_pipe = Pipeline([
     ('prep', dropout_recipe),
     ('clf', LogisticRegression(random_state=2026, max_iter=1000))
@@ -362,7 +382,7 @@ log_cv_scores = cross_val_score(log_pipe, X_train, y_train, cv=dropout_folds, sc
 print(f"Logistic regression CV ROC AUC: {log_cv_scores.mean():.3f}")
 ```
 
-The two are practically identical: 0.835 for the network and 0.806–0.830 for logistic regression. The final test on the held-out students confirms it:
+The two scores are close. The final evaluation uses the untouched test set, which should not be used repeatedly to change the model:
 
 ```{python}
 best_net = grid.best_estimator_
@@ -375,15 +395,43 @@ print(f"Test ROC AUC (Tuned Neural Network): {best_net_test_auc:.3f}")
 print(f"Test ROC AUC (Logistic Regression):   {log_test_auc:.3f}")
 ```
 
-The network reaches a test AUC of 0.83, against 0.84 for logistic regression on the same test students (Chapter 11). With only 150 test students, of whom 29 considered dropping out, a difference of this size is well within chance. The answer to the research group is therefore that *a neural network does not predict dropout better*. Chapters 12 and 13 found the same for random forests, support vector machines, and boosting. The wellbeing data has a smooth pattern, which logistic regression captures fully, leaving nothing extra for a more flexible model to find.
+The network reaches a test AUC of 0.83, against 0.84 for logistic regression. This is a small difference, but saying it is due to chance would be too strong a statement unless the uncertainty has been measured. Because both models were tested on the same students, a 95% confidence interval for the difference can be estimated by resampling those students many times. This assumes that the test students are independent and representative:
 
-And the neural network has real costs. Even the tuned network has dozens of weights, which cannot be interpreted: there is no equivalent of an odds ratio saying how much each predictor matters. Without strong weight decay, its results depend on the random starting weights. And it needed careful tuning to avoid overfitting. Logistic regression is kept, and the thesis reports that a neural network was tried and did not improve on it, which is itself a useful finding.
+```{python}
+rng = np.random.default_rng(2026)
+p_net = best_net.predict_proba(X_test)[:, 1]
+p_log = log_pipe.predict_proba(X_test)[:, 1]
+
+differences = []
+while len(differences) < 2000:
+    i = rng.integers(0, len(y_test), len(y_test))
+    if y_test.iloc[i].nunique() == 2:
+        differences.append(roc_auc_score(y_test.iloc[i], p_net[i]) - roc_auc_score(y_test.iloc[i], p_log[i]))
+
+low, high = np.percentile(differences, [2.5, 97.5])
+print(f"95% interval for the AUC difference: {low:.3f} to {high:.3f}")
+```
+
+If the interval includes zero, there is not enough evidence to say which model is better; it also does not prove that they perform equally well. ROC-AUC shows how well a model separates the two groups, but it does not choose the best threshold, so it is not enough on its own for making decisions. A confusion matrix shows the true and false positives and negatives:
+
+```{python}
+from sklearn.metrics import confusion_matrix, recall_score
+
+for name, p in [('Neural network', p_net), ('Logistic regression', p_log)]:
+    pred = (p >= 0.5).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
+    print(f"{name}: TP={tp}, FP={fp}, TN={tn}, FN={fn}, recall={recall_score(y_test, pred):.2f}")
+```
+
+A false negative means a student who needs help is missed. A false positive means a student is identified as needing help when they do not, which wastes limited support or labels them wrongly. The threshold (0.5 here) should be chosen based on these consequences, using the training data, and not simply because it gives the highest score.
+
+On this test sample and under these settings, the neural network did not perform better than logistic regression. This does not mean that a neural network will always perform worse. However, since logistic regression is simpler and easier to understand, it is the reasonable choice for this dataset, and the thesis reports that a neural network was tried and did not improve on it.
+
+A model that predicts well can learn patterns in the data, but it does not prove that changing a factor will change the outcome. Ice cream sales and drownings move together because hot weather causes both, so one predicts the other but neither causes the other. In the same way, this model cannot show that changing a student's stress or support would change their decision. Proving cause and effect needs a different research approach.
 
 ## When neural networks are worth using
 
-Neural networks are not magic, but they are not overrated either; they are powerful in particular situations. They excel with **unstructured data**, such as images, sound, and text, where the raw inputs (pixels, sound samples, words) mean little on their own and the useful features must be learned from them; here they outperform every other method by a wide margin. They need **very large datasets**, with many thousands or millions of cases, to fit models with thousands of weights reliably. And they can capture **complex, non-linear relationships** that simpler models miss, as the "In your field" box below shows.
-
-For typical research data, a table with a few hundred cases and a few dozen variables, well-tuned regression, random forests, and boosting usually do as well or better, and are easier to explain. That is the situation of most theses.
+Neural networks are more useful for larger datasets and for identifying **non-linear relationships** or complex data such as **images, sound, and text**, as the "In your field" box below shows. With only a few hundred observations, a simpler regression model may be more suitable and reliable.
 
 ## Deep learning
 
@@ -436,17 +484,8 @@ print(f"Linear regression RMSE: {lm_rmse:.1f} MPa")
 print(f"Neural network RMSE:    {net_rmse:.1f} MPa")
 ```
 
-The step taking the logarithm of age already straightens its curve for the linear model. Even so, the network's prediction error is clearly smaller: an RMSE of 7.1 megapascals, against 7.6 for the linear model. Here, there is real non-linear structure for its flexibility to capture.
+The step taking the logarithm of age already straightens its curve for the linear model. Even so, the network's prediction error is clearly smaller: an RMSE of 7.1 megapascals, against 7.6 for the linear model. However, the models were tested on only one split of the data, so we cannot claim that the neural network will always perform better than linear regression.
 :::
-
-## Common misconceptions
-
-The reputation of neural networks produces several misconceptions that a thesis should avoid.
-
-- **"A neural network is always more accurate."** On typical tables of research data it often predicts no better than regression, as this chapter found.
-- **"Neural networks learn in a mysterious way."** Training is gradient descent: many small steps that each reduce the error, as the six-student example showed.
-- **"A network that fits the training data perfectly has learned the pattern."** A perfect training score is usually a sign of memorisation; only data the network has not seen can show what it learned.
-- **"Neural networks and AI are the same thing."** Neural networks are one family of methods; large language models are a particular, very large kind of network.
 
 ## Chapter review
 
@@ -456,7 +495,7 @@ The reputation of neural networks produces several misconceptions that a thesis 
 - A multilayer perceptron connects neurons in layers: inputs, one or more hidden layers, and an output layer. Hidden neurons with curved activations let the network represent curves and interactions.
 - Networks are trained by gradient descent: starting from random weights, each step moves every weight a little in the direction that reduces the error. For a single neuron, gradient descent arrives at the logistic regression coefficients. With many weights, networks overfit easily; weight decay (`alpha`, a penalty on large weights) prevents it.
 - In scikit-learn, `MLPClassifier` fits a multilayer perceptron; tune `hidden_layer_sizes` and `alpha` with cross-validation.
-- On the dropout data, a tuned neural network predicts no better than logistic regression, and is harder to interpret. Neural networks shine on images, sound, and text, on very large datasets, and on strongly non-linear problems.
+- On the dropout data, a tuned neural network did not perform better than logistic regression on the test sample, and is harder to interpret; a complex model should not be chosen just because it is complex. Neural networks shine on images, sound, and text, on very large datasets, and on strongly non-linear problems.
 - Deep learning uses many layers; in Python, it is available through PyTorch, TensorFlow/Keras, and Hugging Face. Pretrained models are often the practical route for researchers.
 
 ### Key terms
