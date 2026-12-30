@@ -193,13 +193,13 @@ plt.tight_layout()
 plt.show()
 ```
 
-The standard deviation summarises the red lines. Some lie above the mean and some below, so the deviations always add up to zero; to stop them cancelling out, they are squared before averaging. The average squared deviation is the **variance**, and its square root is the standard deviation:
+Since deviations from the mean sum to zero, they are squared to prevent cancellation and give greater weight to larger deviations. The sample standard deviation is calculated as follows:
 
 $$
 s = \sqrt{\frac{1}{n-1} \sum_{i=1}^{n} (x_i - \bar{x})^2}
 $$
 
-Dividing by $n - 1$ rather than $n$ is known as **Bessel's correction**: it gives an unbiased estimate of the population spread when working with sample data. The square root brings the result back to the original units, so the standard deviation of sleep is measured in hours:
+Dividing by $n - 1$ rather than $n$ is known as **Bessel's correction**. For independent and identically distributed observations with finite variance, it provides an unbiased estimate of the population variance. Taking the square root returns the result to the original units, although the sample standard deviation is not generally unbiased.
 
 ```{python}
 print("Group A standard deviation:", group_a.std().round(2))
@@ -209,7 +209,7 @@ print("Group B standard deviation:", group_b.std().round(2))
 print("Average deviation length:  ", (group_b - mean_b).abs().mean().round(2))
 ```
 
-The standard deviation of group B (2.12 hours) is close to the average length of the red lines (1.80 hours); it is a little larger because squaring gives more weight to the longest lines. Group A's small standard deviation (0.35 hours) confirms that its students hardly differ at all.
+The standard deviation of group B (2.18 hours) is close to the average length of the red lines (1.80 hours); it is a little larger because squaring gives more weight to the longest lines. Group A's small standard deviation (0.35 hours) confirms that its students hardly differ at all.
 
 ::: {.callout-note}
 ## Crucial Python Detail: Pandas `.std()` vs NumPy `np.std()`
@@ -219,7 +219,8 @@ In Python, be aware of a subtle difference in degrees of freedom:
 - **Pandas** `series.std()` uses `ddof=1` ($n-1$) by default, matching standard sample statistics in research and R's `sd()`.
 - **NumPy** `np.std(array)` uses `ddof=0` ($n$) by default, calculating the *population* standard deviation.
 
-When computing sample statistics with NumPy, always specify `np.std(x, ddof=1)`.
+To calculate the sample standard deviation in NumPy, use `np.std(x, ddof=1)`. If the dataset contains missing values represented by NaN, use `np.nanstd(x, ddof=1)` to exclude them, ensuring that at least two valid observations remain.
+
 :::
 
 ### The interquartile range
@@ -409,13 +410,13 @@ A few semester measurements are missing (about 1% each), and `{python} int(stude
 
 What matters most is not *how much* is missing, but *why*. Statisticians distinguish three mechanisms of missingness:
 
-1. **Missing completely at random (MCAR)**: The gaps have nothing to do with any variable under study, observed or unobserved (e.g. a participant accidentally skips a question because the survey page stuck). Analyses of the complete cases are unbiased, though statistical power is slightly reduced.
+1. **Missing completely at random (MCAR)**: The gaps have nothing to do with any variable under study, observed or unobserved (e.g. a participant accidentally skips a question because the survey page stuck). Analyses of the complete cases are unbiased, although statistical power and precision may decrease substantially depending on the proportion of missing observations.
 2. **Missing at random (MAR)**: The probability of missingness depends on observed variables that were measured (e.g. part-time students are less likely to report supervisor meetings because they visit campus less often). If those observed variables are included in the model, analyses can be statistically corrected.
 3. **Missing not at random (MNAR)**: The missingness depends directly on the unobserved value itself. For example, students with the most crippling financial distress might avoid answering questions about money worries. This is the most dangerous case, because the respondents who answered are no longer representative of the whole cohort.
 
 ### Longitudinal attrition
 
-The most consequential gap in the study's data is not a skipped survey question: it is **attrition**—the students who left the study after the first year. Chapter 3 discovered that 52 students dropped out before semester 3. We can diagnose whether those who dropped out differed systematically from those who remained:
+An important issue in longitudinal studies is **attrition**. In the current dataset, 37 of the 600 students have no recorded observations in semester 3. We can examine whether these students differed systematically at baseline from those who remained:
 
 ```{python}
 sem3_students = set(semesters.query("semester == 3")["student_id"])
@@ -436,9 +437,9 @@ attrition_table = (
 attrition_table
 ```
 
-They differed dramatically. The students who subsequently left the study already reported substantially lower wellbeing in their first semester (45.3 vs 53.6), lower GPAs, and over 63% had already reported considering dropping out (compared to only 14% among those who persisted).
+Students without semester 3 records reported lower first-semester wellbeing (57.35 vs 60.66) and lower GPAs (3.01 vs 3.11). Additionally, 59.46% had considered dropping out, compared with 12.08% of students who remained.
 
-The students remaining in semesters 3 and 4 are therefore, on average, the ones who were coping better. A simple naive average across later semesters would paint an overly rosy picture of graduate student wellbeing—a classic **survivorship bias**.
+The observed baseline differences suggest a potential risk of **survivorship bias**. If students with lower wellbeing were more likely to leave the study, later averages could overestimate the wellbeing of the original cohort. However, baseline differences alone cannot establish the direction or magnitude of this bias.
 
 At a minimum, every thesis should report attrition rates and compare completers with non-completers on baseline characteristics. In Chapter 10, we will see how linear mixed-effects models handle unbalanced longitudinal datasets by incorporating all available data points without discarding incomplete participants.
 
@@ -625,9 +626,9 @@ Descriptive statistics look simple, and that is precisely why subtle errors are 
 - Exploratory data analysis describes the observed sample; inferential statistics tests hypotheses about a broader population; predictive modeling forecasts new outcomes. Exploration always comes first.
 - Level of measurement and distribution shape determine appropriate summaries: percentages for categories, median with IQR for ordinal and skewed variables, mean with SD for symmetrical continuous measures.
 - Pandas `.std()` defaults to sample degrees of freedom ($n-1$, `ddof=1`), matching classical statistical reporting.
-- The normal distribution obeys the 68-95-99.7 rule. Z-scores and Q-Q plots allow rapid diagnosis of normality.
+- The 68-95-99.7 rule applies to normally distributed data. Q-Q plots help assess departures from normality, while z-scores indicate how far observations lie from the mean in standard deviation units.
 - Outliers are valuable data before they are problems. Detect them with Tukey's 1.5 × IQR rule or z-scores, inspect them, and never delete genuine values.
-- Longitudinal attrition is frequently missing not at random (MNAR). Always check whether dropouts differ systematically from completers at baseline.
+- Longitudinal attrition may introduce selection bias. Comparing baseline characteristics between completers and non-completers helps identify systematic differences, but cannot independently distinguish between MAR and MNAR mechanisms.
 - Pearson's $r$ quantifies linear association from −1 to +1. Correlation does not imply causation due to potential confounding.
 - Always report descriptive statistics with their corresponding spread and sample size.
 
